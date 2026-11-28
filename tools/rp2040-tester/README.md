@@ -80,6 +80,7 @@ stress [n]       n map reads at the current link speed, with retry diagnostics
 sample [bytes]   measure SCL with PIO (kHz, min/med/max, stretch)
 bench            100 vs 400 kHz on a 64-byte read
 watch temp|status|cycle   1 Hz display, any key stops
+viz [hz]         JSON samples for tools/bridge-viz (1..10 Hz, q/ESC stops)
 adc              RP2040 VSYS and chip temperature
 clear            clear the terminal
 history [clear]  show or reset the command history
@@ -97,6 +98,24 @@ preloaded list.
 While a suite is running only Ctrl-C is read: it prints
 `[abort requested]` and stops after the current test. Arrow keys and other
 characters do not abort.
+
+## Live dashboard
+
+`viz [hz]` (default 4 Hz, maximum 10 Hz) prints one JSON object per sample:
+
+```
+{"viz":1,"t":<ms>,"hz":4,"khz":400,"utc":<unix>,"rst":<status>,
+ "map":"<512 hex chars>","log":"<512 hex chars>","lage":<ms>}
+```
+
+`map` is the raw 256-byte register file, `log` is the raw 256-byte journal
+blob, `lage` is its age (the journal is re-read every 2 s). The tester does no
+formatting: `tools/bridge-viz` decodes both blobs and verifies the CRC-16 and
+per-record CRCs itself. While streaming, every byte except `q`, `Q`, ESC and
+Ctrl-C is drained, so the dashboard stops the stream (`q`), sends the queued
+command (`rescan`, `cmd`, `rtcset`, `select`) and restarts `viz` afterwards.
+`{"viz":1,"bye":1}` is the last line before the prompt returns. See
+`tools/bridge-viz/README.md` for the page.
 
 LED:
 

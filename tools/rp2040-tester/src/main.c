@@ -16,6 +16,7 @@
 #include "rtc.h"
 #include "scl_probe.h"
 #include "tests.h"
+#include "viz.h"
 
 #ifndef TESTER_VERSION
 #define TESTER_VERSION "1.0"
@@ -970,7 +971,7 @@ static const char *const seed_commands[] = {
     "stress 1000", "scan", "ping",
     "speed auto", "speed 400", "speed 100", "rescan",
     "info", "results", "run soak 60", "run full", "run quick", "help",
-    "?", "temp"
+    "?", "temp", "viz"
 };
 
 static void seed_history(lineedit_t *le)
@@ -1032,6 +1033,7 @@ static const cmd_desc_t command_table[] = {
     { "sample", "sample [bytes]", "measure SCL with PIO" },
     { "bench", "bench", "100 vs 400 kHz read time" },
     { "watch", "watch temp|status|cycle", "1 Hz display until a key" },
+    { "viz", "viz [hz]", "JSON samples for tools/bridge-viz (q stops)" },
     { "stress", "stress [n]", "n map reads at the current link speed" },
     { "repeat", "repeat <reg> <len> <n>", "n reads of one register block, with underrun counters" },
     { "sweep", "sweep [n]", "speed x block matrix, one line per point" },
@@ -1255,6 +1257,10 @@ static void handle_line(char *line)
     }
     if (strcmp(cmd, "watch") == 0) {
         cmd_watch(arg);
+        return;
+    }
+    if (strcmp(cmd, "viz") == 0) {
+        cmd_viz(arg);
         return;
     }
     if (strcmp(cmd, "stress") == 0) {

@@ -31,6 +31,7 @@ add_executable(i2c_tester
     src/suites_ow.c
     src/suites_stress.c
     src/suites_fault.c
+    src/viz.c
 )
 
 target_include_directories(i2c_tester PRIVATE
