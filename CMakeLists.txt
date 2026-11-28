@@ -17,6 +17,7 @@ add_executable(${PROJECT_NAME}
     src/ds18b20.c
     src/ds2431.c
     src/clock.c
+    app/aux_regs.c
     app/i2c_hw.c
     app/i2c_slave.c
     app/rtc_hw.c

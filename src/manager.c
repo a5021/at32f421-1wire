@@ -63,8 +63,9 @@ static uint8_t  rescan_auto;        /* this search was periodic, keep readings *
 #define MGR_STALL_MAX_RESETS     3u
 
 static bool     wd_init;
+static bool     wd_scheduled = true;
 static uint32_t wd_state;
-static uint16_t wd_cycle;
+static uint32_t wd_token;
 static uint32_t wd_progress_ms;
 static uint32_t wd_last_reset_ms;
 static uint8_t  wd_reset_count;
@@ -123,6 +124,8 @@ void manager_command(uint8_t cmd)
     }
     if (cmd == CMD_CLEAR_LOG) {
         event_log_clear();
+        wd_reset_count = 0u;
+        wd_last_reset_ms = 0u;
         return;
     }
     g_cmd = cmd;
@@ -174,8 +177,9 @@ void manager_init(void)
     roms_dirty = 1;
     g_cmd = 0u;                 /* a latched command belongs to no session */
     wd_init = false;
+    wd_scheduled = true;
     wd_state = manager_state;
-    wd_cycle = 0u;
+    wd_token = 0u;
     wd_progress_ms = 0u;
     wd_last_reset_ms = 0u;
     wd_reset_count = event_log_reset_count();
@@ -779,6 +783,35 @@ static void manager_stall_recover(void)
     map_live[REG_FLAGS] |= FLAG_BUSY | FLAG_TEMP_ERROR;
 }
 
+static uint32_t mix32(uint32_t value)
+{
+    value ^= value >> 16;
+    value *= 0x7FEB352Du;
+    value ^= value >> 15;
+    value *= 0x846CA68Bu;
+    value ^= value >> 16;
+    return value;
+}
+
+static uint32_t manager_progress_token(void)
+{
+    uint32_t token = manager_state ^ ((uint32_t)cycle << 3);
+
+    token = mix32(token ^ ((uint32_t)sensor.phase << 8) ^
+                  ((uint32_t)sensor.stage << 12) ^
+                  ((uint32_t)search.phase << 16) ^
+                  ((uint32_t)(uint8_t)search.bit << 20) ^
+                  ((uint32_t)search_next_count << 24));
+    token = mix32(token ^ ((uint32_t)eeprom.phase << 8) ^
+                  ((uint32_t)eeprom.mode << 12) ^
+                  ((uint32_t)pub_phase << 16) ^
+                  ((uint32_t)pub_pos << 20) ^
+                  ((uint32_t)read_dev << 24) ^
+                  ((uint32_t)read_sensor << 28));
+    return mix32(token ^ power_started ^ (convert_started << 1) ^
+                 (read_started << 2) ^ (eeprom_started << 3));
+}
+
 void manager_force_stall(void)
 {
     if (ow_hal_busy()) {
@@ -791,29 +824,35 @@ void manager_force_stall(void)
     wd_init = false;
 }
 
+void manager_watchdog_set_scheduled(bool scheduled)
+{
+    wd_scheduled = scheduled;
+}
+
 bool manager_watchdog_poll(uint32_t now_ms)
 {
     uint16_t cycle_now = (uint16_t)cycle;
+    uint32_t token = manager_progress_token();
 
     if (!wd_init) {
         wd_init = true;
         wd_state = manager_state;
-        wd_cycle = cycle_now;
+        wd_token = token;
         wd_progress_ms = now_ms;
         wd_stalled = false;
         return false;
     }
-    if (paused != 0u) {
+    if (!wd_scheduled || (paused != 0u)) {
         wd_progress_ms = now_ms;
         return false;
     }
-    if ((manager_state != wd_state) || (cycle_now != wd_cycle)) {
-        if ((cycle_now != wd_cycle) && (wd_reset_count != 0u)) {
+    if ((manager_state != wd_state) || (token != wd_token)) {
+        if (wd_reset_count != 0u) {
             wd_reset_count = 0u;
             event_log_set_reset_count(0u);
         }
         wd_state = manager_state;
-        wd_cycle = cycle_now;
+        wd_token = token;
         wd_progress_ms = now_ms;
         wd_stalled = false;
         return false;
@@ -849,7 +888,7 @@ bool manager_watchdog_poll(uint32_t now_ms)
     }
     manager_stall_recover();
     wd_state = manager_state;
-    wd_cycle = (uint16_t)cycle;
+    wd_token = manager_progress_token();
     wd_progress_ms = now_ms;
     wd_stalled = false;
     return false;

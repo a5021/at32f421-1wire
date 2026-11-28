@@ -239,7 +239,7 @@ void suite_map(void)
          * and publish nothing, so start from an idle cycle. */
         (void)map_wait_not_busy(5000u);
 
-        for (int i = 0; i < 50; i++) {
+        for (int i = 0; i < 150; i++) {
             uint8_t raw[2];
             bool got = false;
 

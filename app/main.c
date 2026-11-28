@@ -1,6 +1,7 @@
 #include <stdint.h>
 
 #include "at32f421.h"
+#include "aux_regs.h"
 #include "clock.h"
 #include "event_log.h"
 #include "i2c_hw.h"
@@ -123,8 +124,15 @@ int main(void)
         i2c_slave_health_poll(g_ms);
 #endif
         i2c_slave_poll();
+#ifndef DIAG_BUILD
+        if (i2c_slave_reset_pending()) {
+            NVIC_SystemReset();
+        }
+#endif
         if (!i2c_slave_busy()) {
             i2c_slave_dispatch_pending();
+            aux_regs_dispatch_pending();
+            aux_regs_poll();
             uint8_t state = (uint8_t)(manager_state_reg() & 0x0Fu);
             uint32_t t0 = DWT->CYCCNT;
 
@@ -140,6 +148,7 @@ int main(void)
 #endif
         }
 #ifndef DIAG_BUILD
+        manager_watchdog_set_scheduled(!i2c_slave_busy());
         if (manager_watchdog_poll(g_ms)) {
             NVIC_SystemReset();
         }

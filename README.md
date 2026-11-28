@@ -19,7 +19,9 @@ detected mode. **Measured limitation:** with seven parasite sensors and the
 93 ohm series resistor, bus voltage falls below 3 V during Convert T. Do not
 use this configuration for parasite-power acceptance. Connect external VDD,
 put a MOSFET strong pull-up on the bus side of the resistor, or reduce the
-resistor and repeat both voltage and I2C-coupling tests.
+resistor and repeat both voltage and I2C-coupling tests. For a P-channel MOSFET,
+connect source to 3V3, drain to the bus side of 93 ohm, and drive the gate from
+a separate active-low GPIO.
 
 ## Engine
 
@@ -99,7 +101,7 @@ registers, invalid-slot markers). Short summary:
 | `0x48` | `REG_EEPROM_STATUS` | DS2431 status (`0x00` OK, `0xFF` invalid) |
 | `0x53..0x56` | `REG_RTC_UNIX` | UTC seconds set over I2C |
 | `0x57` | `REG_RTC_STATUS` | RTC valid/source/stale flags |
-| `0x58..0x5B` | `REG_LOG_*` | Paged 14-event journal with timestamps |
+| `0x58..0x5B` | `REG_LOG_*` | Paged 12-event journal with timestamps |
 | `0x60` | `REG_CMD` | Command: `1` rescan, `2` reread DS2431, `3` clear counters |
 | `0x61` | `REG_SELECTED` | Sensor whose scratchpad is exposed (low nibble, writable) |
 | `0x70..0x78` | `REG_SCRATCH` | Selected DS18B20 scratchpad (9 bytes) |
@@ -128,7 +130,7 @@ main-loop point. `REG_FAULT` requires key `0xA5` followed by a code within 10 ms
 
 The ERTC clock uses `HEXT/32` and survives WDT/software reset. The Pico tester
 requests host UTC at startup (`TIME?`), then sets the bridge before running its
-boot suite. The 14-event journal survives WDT/software reset in `.noinit`; its
+boot suite. The 12-event journal survives WDT/software reset in `.noinit`; its
 format and Linux read procedure are in `docs/event-log.md`.
 
 ### Conformance tester (RP2040)
@@ -145,7 +147,7 @@ Requires `arm-none-eabi-gcc` (newlib) and GNU make.
 
 ```sh
 make            # build/at32f421-1wire.elf + .hex + .bin
-make test       # host tests + Python register-map check (539 checks)
+make test       # host tests + Python register-map check (618 checks)
 make DIAG_BUILD=1   # diagnostics: no I2C recovery, hardware WDT or manager watchdog
 make size
 ```

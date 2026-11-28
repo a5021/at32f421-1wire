@@ -96,10 +96,25 @@ extern "C" {
 #define FAULT_STALL             8u      /* CPU stall in the middle of a read */
 #define FAULT_ABORT             9u      /* cycle I2CEN during an active read */
 #define FAULT_MGR_STALL         10u     /* force a manager watchdog stall */
+#define FAULT_SYSTEM_RESET      11u     /* test RTC/log persistence across reset */
 #define FAULT_UNLOCK_KEY        0xA5u
 #define FAULT_UNLOCK_WINDOW_US  10000u
 
 #define CMD_CLEAR_LOG           8u
+
+#define EVENT_POWER_ON          1u
+#define EVENT_WDT_RESET         2u
+#define EVENT_SW_RESET          3u
+#define EVENT_MGR_STALL         4u
+#define EVENT_MGR_RECOVER       5u
+#define EVENT_SYSTEM_RESET      6u
+#define EVENT_I2C_FAULT         7u
+
+#define EVENT_REASON_TIMEOUT    1u
+#define EVENT_REASON_REPEAT     2u
+#define EVENT_REASON_BUSERR     3u
+#define EVENT_REASON_ARLOST     4u
+#define EVENT_REASON_OUF        5u
 
 #define DEV_MAX                 16u
 _Static_assert(REG_ROMS + 8u * DEV_MAX <= 256u, "ROM map overflows the register file");
@@ -125,6 +140,7 @@ void manager_init(void);
  * together with i2c_poll(). */
 void manager_poll(void);
 bool manager_watchdog_poll(uint32_t now_ms);
+void manager_watchdog_set_scheduled(bool scheduled);
 void manager_force_stall(void);
 
 /* Called by the I2C bridge when a command is latched at STOP. */

@@ -152,6 +152,34 @@ void test_manager_run(void)
     TF_CHECK(pump_until_state(MGR_WAIT));
     TF_CHECK(!(manager_map()[REG_FLAGS] & FLAG_BUS_PARASITE));
 
+    /* Search progresses inside MGR_SEARCH without a cycle increment. The
+     * watchdog must follow that internal progress and must not restart it. */
+    mock_reset();
+    (void)mock_add(MOCK_DS18B20, rom);
+    manager_init();
+    event_log_clear();
+    for (uint32_t now = 0u; now < 3000u; now += 100u) {
+        manager_poll();
+        TF_CHECK(!manager_watchdog_poll(now));
+        TF_CHECK_EQ(0u, event_log_reset_count());
+    }
+
+    /* Continuous I2C traffic prevents manager scheduling and must pause the
+     * stall timer rather than trigger a false recovery. */
+    mock_reset();
+    (void)mock_add(MOCK_DS18B20, rom);
+    event_log_clear();
+    manager_init();
+    manager_force_stall();
+    TF_CHECK(!manager_watchdog_poll(0u));
+    manager_watchdog_set_scheduled(false);
+    TF_CHECK(!manager_watchdog_poll(3000u));
+    TF_CHECK_EQ(MGR_CONVERT, manager_state_reg() & 0x0Fu);
+    TF_CHECK_EQ(0u, event_log_reset_count());
+    manager_watchdog_set_scheduled(true);
+    TF_CHECK(!manager_watchdog_poll(5001u));
+    TF_CHECK_EQ(MGR_SEARCH, manager_state_reg() & 0x0Fu);
+
     /* A stalled conversion is logged and softly recovered after 2 s. */
     mock_reset();
     (void)mock_add(MOCK_DS18B20, rom);
@@ -177,4 +205,7 @@ void test_manager_run(void)
     TF_CHECK(!manager_watchdog_poll(8000u));
     TF_CHECK(manager_watchdog_poll(10000u));
     TF_CHECK_EQ(3u, event_log_reset_count());
+    manager_command(CMD_CLEAR_LOG);
+    TF_CHECK_EQ(0u, event_log_reset_count());
+    TF_CHECK_EQ(0u, event_log_count());
 }

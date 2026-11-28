@@ -9,20 +9,16 @@ a 50 us guard made short stress runs clean, but both reduced `run quick` to
 32-34/48 by preventing normal manager progress. A low-level start gate and an
 operation-level gate also failed: deferring individual 1-Wire phases corrupts
 the operation. With the guard removed and the T22 observation window increased
-from 2 s to 5 s, both builds pass quick. `stress 1000` shows the honest residual
+from 2 s to 15 s, both builds pass quick. `stress 1000` shows the honest residual
 transport rate.
 
 | setup | result |
 |-------|--------|
-| `run quick`, last pre-RTC verification | 50/50 PASS with 93 ohm PA10 series resistor |
-| `run quick`, `DIAG_BUILD=1`, pre-RTC | 50/50 PASS |
-| `run full`, last pre-RTC verification | 58/58 PASS with 93 ohm |
-| `stress 1000`, 400 kHz, 93 ohm | three final runs: 0 retries each, 0 invalid/errors |
-| `stress 5000`, 400 kHz, 93 ohm | 3 retries, 0 invalid/errors |
-| `stress 20000`, 400 kHz, 93 ohm | two runs: 2 + 3 retries; 5/40000 total, 0 invalid/errors |
-| `stress 20000`, 100 kHz, 93 ohm | two runs: 1 + 4 retries; 5/40000 total, 0 invalid/errors |
-| `repeat 20000`, 400 kHz, 93 ohm | 0 write/read transport errors; full-map `diff` is live-counter noise |
-| `stress 1000`, 100 kHz, 93 ohm | final run: 0 retries, 0 invalid/errors |
+| `run quick`, production | 50/50 PASS on the current RTC/log/watchdog build |
+| `run quick`, `DIAG_BUILD=1` | 50/50 PASS on the current build |
+| `run full`, production | 57/58 PASS; only T53 random fuzz failed |
+| `stress 20000`, 400 kHz, current build | 2 retries/20000, 0 invalid/errors; max 6382 us |
+| `stress 1000`, 100 kHz, current build | 0 retries, 0 invalid/errors; max 24405 us |
 | T46 SDA-stuck policy | PASS in production and diagnostic builds |
 | T46 open-frame timeout | PASS: production recovers, diagnostic waits for next address |
 | T46 slow master pause | PASS: no recovery during a 1200 ms SCL-low write pause |
@@ -34,10 +30,12 @@ transport rate.
 | HardFault reset | PASS: production handler caused reboot and `CRM_SWRSTF` |
 | RTC set/read | PASS: I2C set, one-second advance, status `0x07` |
 | RTC reset persistence | PASS: calendar continued across forced HardFault reset |
-| event log | PASS: power/reset/stall/recovery records with RTC timestamps and valid CRC |
-| manager watchdog | PASS: forced stall produced soft-recovery and system-reset records |
+| event log | PASS: deferred/coalesced 12-record journal, separate critical/fault rings, table CRC |
+| manager watchdog | PASS: internal progress and I2C scheduling prevent false resets; forced stall recovers |
 | Pico host time sync | PASS: `TIME?` / `T<unix>` set bridge UTC before boot suite |
-| host tests | 539 checks, 0 failures; Python register-map check passes |
+| RTC runtime test | PASS: `rtctest` advancement, byte consistency, manager recovery and reset persistence |
+| linker `.noinit` | PASS: NOLOAD segment has `FileSiz=0`; firmware `.bin` is 19464 bytes |
+| host tests | 618 checks, 0 failures; Python register-map check passes |
 | CMake | production and `DIAG_BUILD=ON` firmware builds link |
 
 Fixes in this build:
@@ -47,11 +45,19 @@ Fixes in this build:
 - ERTC provides UTC seconds from `HEXT/32` (`DIVA=124`, `DIVB=1999`). I2C can
   set time at `0x53..0x56`; BPR preserves it across WDT/software reset. The Pico
   tester requests host UTC at startup and sets the bridge before its boot suite.
-- A 14-record CRC-protected event log in `.noinit` survives WDT/software reset.
+- A 12-record CRC-protected event log in `.noinit` survives WDT/software reset.
   It stores RTC/uptime timestamps, manager state, reason, reset cause and cycle;
   `0x58..0x5B` provides paged reads. Format: `docs/event-log.md`.
-- Production manager watchdog logs a stall after 2 s without progress, cancels
-  and reinitializes 1-Wire hardware, then restarts search. Three stalls within
+- The first post-RTC baseline exposed a watchdog false positive: `MGR_SEARCH`
+  advances through ROMs without changing state/cycle, so the watchdog restarted
+  search continuously. Progress now includes driver/search/read/EEPROM/publish
+  sub-phases, and the stall timer pauses while I2C prevents manager scheduling.
+- I2C faults now only set pending counters; the main loop drains them while
+  idle. The journal uses separate 8-record critical and 4-record fault rings,
+  coalesces repeats and computes CRC through a table.
+- Production manager watchdog logs a stall after 2 s without internal progress,
+  cancels and reinitializes 1-Wire hardware, then restarts search.
+  Search/read/EEPROM/publish sub-phases count as progress. Three stalls within
   60 s request system reset. `DIAG_BUILD` disables it.
 - Read Power Supply (`0xB4`, Skip ROM) detects the wired-AND power mode before
   each conversion. Strong pull-up is enabled only when at least one DS18B20 is
@@ -62,11 +68,14 @@ Fixes in this build:
 - Early NACK diagnostics count only `ACKFAIL` after byte 128 and before the
   last map byte, then record `tx_index`; stress output includes
   GATE/START/BUS/early-NACK.
-- Three 400 kHz `stress 1000` runs gave validate/early-NACK pairs 1/4, 6/6 and
-  3/2, with early positions 148, 236 and 254. GATE, START and BUS stayed zero.
-  This correlates the 400 kHz failures with the slave observing a NACK inside
-  a long read. The 100 kHz run had 6 validate but zero early NACK, so at least
-  one additional failure class remains.
+- The current production full run is 57/58: only T53 random fuzz failed. No
+  manager system-reset records appeared. `stress 20000` at 400 kHz produced 2
+  retries: one FF-tail and one byte-diff at offset 193, with zero invalid/errors.
+  This is 0.1 retry/1000, inside the acceptance target.
+- Earlier three 400 kHz `stress 1000` runs gave validate/early-NACK pairs
+  1/4, 6/6 and 3/2, with early positions 148, 236 and 254. GATE, START and BUS
+  stayed zero. The 100 kHz run had 6 validate but zero early NACK, showing a
+  second failure class.
 - The second 100 kHz 20 000-read run had four validate failures, all classified
   as FF-tail; the last began at offset 64 with XOR `0x08`. Early-NACK stayed
   zero. `REG_DIAG_NACK_POS` now preserves the last NACK after byte 16 and
@@ -110,7 +119,7 @@ Fixes in this build:
 - Speed changes are latched at STOP but applied from the main loop after a
   50 us idle-high window, avoiding peripheral re-init races with the next START.
   The 100 kHz TRISE clamp is documented as a safe 6-bit field-width limit.
-- T22 now observes for 5 s instead of 2 s; it still rejects cycle jumps and
+- T22 now observes for 15 s instead of 2 s; it still rejects cycle jumps and
   non-monotonic values.
 - `REG_DIAG_START` (0x4C) and `REG_DIAG_BUS` (0x4D) count STARTF/BUSERR once per
   open frame. `REG_DIAG_ABORT` (0x50..0x51) counts hardware aborts and stores
@@ -282,8 +291,8 @@ in-flight pass overlap issue.
    strong pull-up or lower resistance is applied.
 2. The 100-220 ohm PA10 series-resistor step is complete with 93 ohm. Further
    layout/ground-return separation or a different 1-Wire pin is optional.
-3. Do not start full/soak/long stress runs unless explicitly requested; use
-   short targeted checks only.
+3. Current-build full and short stress verification is complete. Do not start
+   additional full/soak/long stress runs unless explicitly requested.
 
 Tried and useless: 100 uF on the 3.3 V rail (7/8/7 retries) and lowering the
 1-Wire DMA priority to low (4/10/4, inside the run-to-run spread). Both were

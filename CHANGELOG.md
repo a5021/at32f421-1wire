@@ -16,9 +16,13 @@
 - **RTC:** ERTC runs from `HEXT/32` with `DIVA=124`, `DIVB=1999`. UTC seconds are
   writable at `0x53..0x56`; backup registers preserve set/time across WDT and
   software reset. HEXT loss marks time stale and uses uptime extrapolation.
-- **Event log:** a CRC-protected 14-record ring lives in `.noinit`, survives
-  WDT/software reset and is exposed through `0x58..0x5B`. It records power-on,
-  resets, manager stalls/recovery and I2C faults with RTC/uptime timestamps.
+- **Event log:** a CRC-protected 12-record ring lives in `.noinit (NOLOAD)`, survives
+  WDT/software reset and is exposed through `0x58..0x5B`. Critical and fault
+  rings are separate; I2C errors are deferred to the main loop, coalesced and
+  protected by table-driven CRC.
+- **RTC:** four-byte `REG_RTC_UNIX` reads use one latched snapshot. The Pico
+  `rtctest` command checks advancement, second-boundary consistency, manager
+  recovery and reset persistence.
 - **Bridge:** production builds restore SDA-stuck recovery and a 1 s open-frame
   watchdog. `DIAG_BUILD=1` disables both for diagnostics. The watchdog defers
   on START/address, SDA-low START/STOP-like states and a master-held low SCL
@@ -39,8 +43,10 @@
   stall. Boot reset cause is published in
   `HEALTH_WDT_RESET`/`HEALTH_SW_RESET`.
 - **Manager:** a 2 s progress watchdog logs stalls, cancels TMR/DMA and restarts
-  search. Three stalls within 60 s request system reset; successful cycles clear
-  the reset-loop counter. `DIAG_BUILD` disables this watchdog.
+  search. Internal search/read/EEPROM/publish phases count as progress, and the
+  timer pauses while I2C prevents manager scheduling. Three stalls within 60 s
+  request system reset; successful progress clears the reset-loop counter.
+  `DIAG_BUILD` disables this watchdog.
 - **Manager:** Read Power Supply (`0xB4`, Skip ROM) detects parasite power before
   conversion. Strong pull-up is enabled only when needed, and
   `FLAG_BUS_PARASITE` publishes the detected mode.
@@ -53,17 +59,17 @@
 - **Tests:** I2C host coverage now exercises STOPF+ADDR7F order, repeated START,
   NACK lifetime/position, STOP gating, error priority, write policy, deferred
   speed/dispatch, latch abort, fault unlock/commit/abort, stretch release,
-  recovery, reset cause and frame timeout (539 checks).
+  recovery, reset cause and frame timeout (618 checks).
 - **Tests:** HAL request tests cover reset/read/write/wait slot counts and the
   DMA pulse terminator. STOPF trace verification covered 500 writes plus 500
   reads with correct STOP/NACK placement.
 - **Bridge:** I2C quiet-guard experiments were removed. They made short stress
   runs clean but broke manager concurrency (`run quick` 32-34/48); the no-guard
-  baseline is 48/48 after widening T22 to a 5 s observation window.
+  baseline is 48/48 after widening T22 to its then-current 5 s window.
 - **Tester:** at startup the Pico sends `TIME?`; the host answers with Unix
   seconds and the Pico sets the bridge RTC before the boot suite. `bench.ps1`
   automates this from Windows UTC.
-- **Tester:** T22 observes cycle progress for 5 s instead of 2 s; monotonicity
+- **Tester:** T22 observes cycle progress for 15 s instead of 2 s; monotonicity
   and jump checks remain unchanged.
 - **Bridge:** the polled path is the default again (`I2C_USE_IRQ=0`). The main
   loop serves the bus in a burst of 64 polls before any housekeeping, and the

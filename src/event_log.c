@@ -5,7 +5,6 @@
 #include "rtc.h"
 
 #define EVENT_LOG_MAGIC         0x31565445u
-#define EVENT_LOG_VERSION       1u
 #define EVENT_HEADER_CRC_OFF    24u
 
 typedef struct {
@@ -18,19 +17,26 @@ typedef struct {
     uint16_t     record_size;
     uint16_t     capacity;
     uint16_t     count;
-    uint16_t     head;
+    uint16_t     critical_head;
+    uint16_t     fault_head;
     uint32_t     sequence;
     uint32_t     last_timestamp;
     uint16_t     crc;
-    uint8_t      reserved[4];
-    uint8_t      pad2[2];
+    uint8_t      reset_count;
+    uint8_t      critical_count;
+    uint8_t      fault_count;
+    uint8_t      reserved;
+    uint8_t      pad[2];
     event_record_t records[EVENT_LOG_CAPACITY];
+    uint8_t      tail[8];
 } event_log_blob_t;
 
 _Static_assert(sizeof(event_log_blob_t) == EVENT_LOG_BLOB_SIZE,
                "event log blob must be exactly 256 bytes");
 
 static event_log_blob_t log_blob __attribute__((section(".noinit")));
+static uint16_t crc_table[256];
+static bool     crc_ready;
 
 static uint16_t get16(const uint8_t *p)
 {
@@ -57,15 +63,28 @@ static void put32(uint8_t *p, uint32_t value)
     p[3] = (uint8_t)(value >> 24);
 }
 
+static void crc_table_init(void)
+{
+    if (crc_ready) {
+        return;
+    }
+    for (uint32_t i = 0u; i < 256u; i++) {
+        uint16_t crc = (uint16_t)(i << 8);
+
+        for (int bit = 0; bit < 8; bit++) {
+            crc = (uint16_t)((crc & 0x8000u)
+                             ? ((uint16_t)(crc << 1) ^ 0x1021u)
+                             : (uint16_t)(crc << 1));
+        }
+        crc_table[i] = crc;
+    }
+    crc_ready = true;
+}
+
 static uint16_t crc16_update(uint16_t crc, uint8_t value)
 {
-    crc ^= (uint16_t)value << 8;
-    for (int bit = 0; bit < 8; bit++) {
-        crc = (uint16_t)((crc & 0x8000u)
-                         ? ((uint16_t)(crc << 1) ^ 0x1021u)
-                         : (uint16_t)(crc << 1));
-    }
-    return crc;
+    crc_table_init();
+    return (uint16_t)((uint16_t)(crc << 8) ^ crc_table[(crc >> 8) ^ value]);
 }
 
 static uint16_t blob_crc(void)
@@ -90,13 +109,18 @@ static void update_crc(void)
 static bool blob_valid(void)
 {
     const uint8_t *bytes = (const uint8_t *)&log_blob;
+    uint16_t critical_count = bytes[27];
+    uint16_t fault_count = bytes[28];
 
     return (get32(bytes) == EVENT_LOG_MAGIC) &&
            (get16(bytes + 4u) == EVENT_LOG_VERSION) &&
            (get16(bytes + 6u) == EVENT_LOG_RECORD_SIZE) &&
            (get16(bytes + 8u) == EVENT_LOG_CAPACITY) &&
-           (get16(bytes + 10u) <= EVENT_LOG_CAPACITY) &&
-           (get16(bytes + 12u) < EVENT_LOG_CAPACITY) &&
+           (get16(bytes + 10u) == (critical_count + fault_count)) &&
+           (get16(bytes + 12u) < EVENT_LOG_CRITICAL_CAPACITY) &&
+           (get16(bytes + 14u) < EVENT_LOG_FAULT_CAPACITY) &&
+           (critical_count <= EVENT_LOG_CRITICAL_CAPACITY) &&
+           (fault_count <= EVENT_LOG_FAULT_CAPACITY) &&
            (get16(bytes + EVENT_HEADER_CRC_OFF) == blob_crc());
 }
 
@@ -112,41 +136,109 @@ static void format_blob(void)
     update_crc();
 }
 
-void event_log_add(uint8_t type, uint8_t manager_state, uint8_t reason,
-                   uint8_t reset_cause, uint16_t cycle)
+static bool same_key(const event_record_t *record, uint8_t type,
+                     uint8_t manager_state, uint8_t reason, uint8_t reset_cause)
 {
-    rtc_time_t now;
-    event_record_t *record;
-    uint8_t *bytes;
+    const uint8_t *bytes = record->bytes;
+
+    return (bytes[8] == type) && (bytes[9] == manager_state) &&
+           (bytes[10] == reason) && (bytes[11] == reset_cause);
+}
+
+static void write_record(uint16_t index, uint32_t timestamp,
+                         uint32_t uptime, uint8_t type, uint8_t manager_state,
+                         uint8_t reason, uint8_t reset_cause, uint16_t cycle,
+                         uint16_t repeats)
+{
+    event_record_t *record = &log_blob.records[index];
+    uint8_t *bytes = record->bytes;
     uint16_t crc;
 
-    if (!blob_valid()) {
-        format_blob();
-    }
-    rtc_snapshot(&now);
-    record = &log_blob.records[log_blob.head];
-    bytes = record->bytes;
-    put32(bytes, (now.status & RTC_STATUS_SET) ? now.unix_seconds
-                                               : now.uptime_seconds);
-    put32(bytes + 4u, now.uptime_seconds);
+    put32(bytes, timestamp);
+    put32(bytes + 4u, uptime);
     bytes[8] = type;
     bytes[9] = manager_state;
     bytes[10] = reason;
     bytes[11] = reset_cause;
     put16(bytes + 12u, cycle);
+    put16(bytes + 14u, repeats);
     crc = 0xFFFFu;
-    for (uint16_t i = 0u; i < 14u; i++) {
+    for (uint16_t i = 0u; i < 16u; i++) {
         crc = crc16_update(crc, bytes[i]);
     }
-    put16(bytes + 14u, crc);
+    put16(bytes + 16u, crc);
+}
 
-    log_blob.head = (uint16_t)((log_blob.head + 1u) % EVENT_LOG_CAPACITY);
-    if (log_blob.count < EVENT_LOG_CAPACITY) {
-        log_blob.count++;
+void event_log_add_ex(uint8_t type, uint8_t manager_state, uint8_t reason,
+                      uint8_t reset_cause, uint16_t cycle, uint16_t repeats)
+{
+    rtc_time_t now;
+    bool critical = (type != EVENT_I2C_FAULT);
+    uint16_t *head;
+    uint8_t *count;
+    uint16_t capacity;
+    uint16_t base;
+    uint16_t last;
+    uint32_t timestamp;
+
+    if (repeats == 0u) {
+        return;
     }
-    log_blob.sequence++;
-    log_blob.last_timestamp = get32(bytes);
+    if (!blob_valid()) {
+        format_blob();
+    }
+    rtc_snapshot(&now);
+    timestamp = (now.status & RTC_STATUS_SET) ? now.unix_seconds
+                                              : now.uptime_seconds;
+    if (critical) {
+        head = &log_blob.critical_head;
+        count = &log_blob.critical_count;
+        capacity = EVENT_LOG_CRITICAL_CAPACITY;
+        base = 0u;
+    } else {
+        head = &log_blob.fault_head;
+        count = &log_blob.fault_count;
+        capacity = EVENT_LOG_FAULT_CAPACITY;
+        base = EVENT_LOG_CRITICAL_CAPACITY;
+    }
+    if (*count != 0u) {
+        last = base + (uint16_t)((*head + capacity - 1u) % capacity);
+        if (same_key(&log_blob.records[last], type, manager_state, reason,
+                     reset_cause)) {
+            uint8_t *bytes = log_blob.records[last].bytes;
+            uint16_t old_repeats = get16(bytes + 14u);
+            uint16_t new_repeats = (old_repeats > (0xFFFFu - repeats))
+                                   ? 0xFFFFu : (uint16_t)(old_repeats + repeats);
+            uint16_t crc = 0xFFFFu;
+
+            put16(bytes + 14u, new_repeats);
+            for (uint16_t i = 0u; i < 16u; i++) {
+                crc = crc16_update(crc, bytes[i]);
+            }
+            put16(bytes + 16u, crc);
+            log_blob.sequence += repeats;
+            log_blob.last_timestamp = timestamp;
+            update_crc();
+            return;
+        }
+    }
+
+    write_record(base + *head, timestamp, now.uptime_seconds, type,
+                 manager_state, reason, reset_cause, cycle, repeats);
+    *head = (uint16_t)((*head + 1u) % capacity);
+    if (*count < capacity) {
+        (*count)++;
+    }
+    log_blob.count = (uint16_t)(log_blob.critical_count + log_blob.fault_count);
+    log_blob.sequence += repeats;
+    log_blob.last_timestamp = timestamp;
     update_crc();
+}
+
+void event_log_add(uint8_t type, uint8_t manager_state, uint8_t reason,
+                   uint8_t reset_cause, uint16_t cycle)
+{
+    event_log_add_ex(type, manager_state, reason, reset_cause, cycle, 1u);
 }
 
 void event_log_init(uint8_t reset_cause)

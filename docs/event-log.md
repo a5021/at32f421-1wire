@@ -1,8 +1,7 @@
 # RTC and event log
 
-The bridge keeps a UTC clock and a 14-event ring. Both are intended for a Linux
-host that needs to distinguish stale data from fresh data and to explain unexpected
-reboots.
+The bridge keeps a UTC clock and a 12-event journal for a Linux host that needs
+freshness timestamps and an explanation for unexpected reboots.
 
 ## Time source
 
@@ -14,11 +13,13 @@ reboots.
   software reset. Full power loss clears it; timestamps then use uptime.
 - If HEXT disappears, the last synchronized time is extrapolated with SysTick
   and marked stale until the calendar can be read again.
+- A four-byte RTC read uses one latched snapshot, so it cannot mix two seconds.
 
 The RP2040 tester requests time at startup with `TIME?`. The host answers with
 `T<unix-seconds>\n`; the tester writes the bridge RTC before starting its normal
 boot suite. `tools/bench.ps1` automates this exchange with the Windows host UTC
-clock.
+clock. The short `rtctest` command checks advancement, byte consistency, manager
+recovery and reset persistence.
 
 ## Reading the log
 
@@ -26,30 +27,34 @@ Write a byte offset to `REG_LOG_OFFSET` (`0x58`), then read three bytes from
 `REG_LOG_DATA` (`0x59..0x5B`). Repeat for offsets 0..255. A Linux client should
 read the whole blob, validate its header CRC, then decode records.
 
-The blob lives in `.noinit`: it survives WDT/software reset but not power loss.
-A bad magic or CRC causes the bridge to format an empty log.
+The blob lives in `.noinit (NOLOAD)`: it survives WDT/software reset but not
+power loss. A bad magic or CRC causes the bridge to format an empty log.
 
 ### Header: 32 bytes
 
 | Offset | Size | Meaning |
 |-------:|------:|---------|
 | 0 | 4 | magic bytes `45 56 54 31` (`EVT1`) |
-| 4 | 2 | format version, `1` |
-| 6 | 2 | record size, `16` |
-| 8 | 2 | capacity, `14` |
+| 4 | 2 | format version, `2` |
+| 6 | 2 | record size, `18` |
+| 8 | 2 | total capacity, `12` |
 | 10 | 2 | valid record count |
-| 12 | 2 | next-write index (`head`) |
-| 14 | 2 | padding |
-| 16 | 4 | monotonically increasing sequence |
-| 20 | 4 | timestamp of the newest record |
+| 12 | 2 | critical-ring next-write index |
+| 14 | 2 | fault-ring next-write index |
+| 16 | 4 | monotonically increasing event sequence |
+| 20 | 4 | timestamp of the newest event |
 | 24 | 2 | CRC-16/CCITT-FALSE over the blob except bytes 24..25 |
-| 26 | 4 | reserved; byte 0 is the manager reset-loop counter |
+| 26 | 1 | manager reset-loop counter |
+| 27 | 1 | critical-ring count, capacity 8 |
+| 28 | 1 | fault-ring count, capacity 4 |
+| 29 | 1 | reserved |
 | 30 | 2 | padding |
 
-Records start at offset 32. The oldest record index is
+Records start at offset 32. Critical records use indices 0..7; I2C-fault records
+use indices 8..11. For either ring, the oldest index is
 `(head + capacity - count) % capacity`.
 
-### Record: 16 bytes
+### Record: 18 bytes
 
 | Offset | Size | Meaning |
 |-------:|------:|---------|
@@ -60,19 +65,27 @@ Records start at offset 32. The oldest record index is
 | 10 | 1 | reason |
 | 11 | 1 | reset-cause health bits |
 | 12 | 2 | manager cycle |
-| 14 | 2 | CRC-16/CCITT-FALSE over record bytes 0..13 |
+| 14 | 2 | repeat count for coalesced identical events |
+| 16 | 2 | CRC-16/CCITT-FALSE over record bytes 0..15 |
 
 Event types: `1` power-on, `2` WDT reset, `3` software reset, `4` manager stall,
 `5` manager soft recovery, `6` requested system reset, `7` I2C fault. Reasons:
 `1` timeout, `2` repeated stall, `3` BUSERR, `4` ARLOST, `5` OUF.
 
+I2C errors only set pending counters in `i2c_poll_frame()`. The main loop drains
+them while idle. Identical errors are coalesced into one record with a repeat
+count. Critical and fault rings are separate, so bus-noise bursts cannot evict
+power-on, reset or manager-recovery records. CRC uses a 256-entry table.
+
 ## Manager watchdog
 
-Production firmware considers a non-`WAIT` manager state stalled after 2 seconds
-without a state or cycle change. It logs the stall, cancels TMR1/DMA and strong
-pull-up, reinitializes the 1-Wire drivers, and restarts search. Three stalls
-within 60 seconds request a system reset. A successful new cycle clears the
-reset-loop counter. `DIAG_BUILD` leaves this watchdog off for debugging.
+Production firmware considers a manager operation stalled after 2 seconds
+without internal progress. Progress includes driver phase, search bit/ROM count,
+read index, EEPROM phase and publish phase, not only `REG_MGR` or `REG_CYCLE`.
+It logs the stall, cancels TMR1/DMA and strong pull-up, reinitializes the 1-Wire
+drivers, and restarts search. Three stalls within 60 seconds request a system
+reset. Any internal progress clears the reset-loop counter. `DIAG_BUILD` leaves
+this watchdog off for debugging.
 
 `CMD=8` clears the log at the next idle dispatch. Unlocked fault code `10` forces
-a stall for recovery testing.
+a stall; code `11` requests a logged software reset for RTC persistence tests.

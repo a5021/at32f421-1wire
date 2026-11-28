@@ -1,4 +1,6 @@
 #include "test.h"
+#include "aux_regs.h"
+#include "event_log.h"
 #include "i2c_hw.h"
 #include "i2c_hw_mock.h"
 #include "i2c_slave.h"
@@ -94,6 +96,26 @@ static void test_repeated_start(void)
     i2c_slave_poll();
     TF_CHECK_EQ(2u, i2c_slave_reg_byte(REG_FRAMES));
     TF_CHECK(i2c_slave_busy());
+}
+
+static void test_deferred_events(void)
+{
+    reset_all();
+    event_log_clear();
+    start_read();
+    i2c_hw_mock_set_status(STS1_BUSERR, 0u, 0x00000003u);
+    i2c_slave_poll();
+    TF_CHECK_EQ(0u, event_log_count());
+    aux_regs_poll();
+    TF_CHECK_EQ(1u, event_log_count());
+
+    start_read();
+    i2c_hw_mock_set_status(STS1_BUSERR, 0u, 0x00000003u);
+    i2c_slave_poll();
+    aux_regs_poll();
+    TF_CHECK_EQ(1u, event_log_count());
+    TF_CHECK_EQ(2u, event_log_byte(32u + EVENT_LOG_CRITICAL_CAPACITY *
+                                      EVENT_LOG_RECORD_SIZE + 14u));
 }
 
 static void test_stretch_model(void)
@@ -429,8 +451,11 @@ static void test_rtc_dispatch(void)
     stop_frame();
     TF_CHECK_EQ(0u, rtc_status());
     i2c_slave_dispatch_pending();
+    aux_regs_dispatch_pending();
     TF_CHECK((rtc_status() & RTC_STATUS_SET) != 0u);
     TF_CHECK_EQ((uint8_t)epoch, i2c_slave_reg_byte(REG_RTC_UNIX));
+    rtc_hw_mock_advance(1000u);
+    rtc_poll(1000u);
     TF_CHECK_EQ((uint8_t)(epoch >> 8), i2c_slave_reg_byte(REG_RTC_UNIX + 1u));
     TF_CHECK_EQ((uint8_t)(epoch >> 16), i2c_slave_reg_byte(REG_RTC_UNIX + 2u));
     TF_CHECK_EQ((uint8_t)(epoch >> 24), i2c_slave_reg_byte(REG_RTC_UNIX + 3u));
@@ -477,6 +502,7 @@ void test_i2c_slave_run(void)
 {
     test_stop_address_order();
     test_repeated_start();
+    test_deferred_events();
     test_stretch_model();
     test_nack_lifetime();
     test_early_and_final_nack_positions();

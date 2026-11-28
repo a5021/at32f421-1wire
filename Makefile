@@ -35,6 +35,7 @@ SRCS := \
 	src/ds18b20.c \
 	src/ds2431.c \
 	src/clock.c \
+	app/aux_regs.c \
 	app/i2c_hw.c \
 	app/i2c_slave.c \
 	app/rtc_hw.c \
@@ -68,6 +69,7 @@ HOST_SRCS := \
 	tests/test_ds2431.c \
 	tests/test_state.c \
 	tests/test_headers.c \
+	app/aux_regs.c \
 	app/i2c_slave.c \
 	src/rtc.c \
 	src/event_log.c \

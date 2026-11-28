@@ -165,6 +165,7 @@ prevents an untrusted I2C master from arming production fault injection.
 | 8 | stall the CPU at byte 64 of the frame for `(REG_SELECTED & 0x0F) * 20` us, minimum 20 us, maximum 300 us |
 | 9 | cycle `I2CEN` during an active read and abort the frame |
 | 10 | force a manager stall to test watchdog recovery |
+| 11 | log a system reset and request software reset (RTC persistence test) |
 
 Codes 4 and 5 give a digital ground truth for the health metric. Code 8 is a
 latency injection. With clock stretching enabled a 200 us stall did not corrupt

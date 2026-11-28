@@ -131,7 +131,7 @@ SECTIONS
   } >RAM
 
   /* Persistent across system reset; startup zeroes .bss only. */
-  .noinit :
+  .noinit (NOLOAD) :
   {
     . = ALIGN(4);
     _snoinit = .;

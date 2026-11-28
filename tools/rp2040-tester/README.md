@@ -69,6 +69,7 @@ reg <addr>       read one register
 cmd <n>          write REG_CMD
 select <n>       write REG_SELECTED
 rtcset <unix>    set bridge UTC seconds
+rtctest          short RTC advancement/tearing/reset-persistence test
 log              show latest timestamped bridge events
 probe <addr>     probe one I2C address
 recover          nine clocks and STOP on the I2C bus

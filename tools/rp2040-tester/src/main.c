@@ -13,6 +13,7 @@
 #include "i2c_util.h"
 #include "lineedit.h"
 #include "regmap.h"
+#include "rtc.h"
 #include "scl_probe.h"
 #include "tests.h"
 
@@ -502,13 +503,26 @@ static uint32_t log32(const uint8_t *p)
            ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
+static void print_log_record(const uint8_t *blob, uint16_t index,
+                             const char *label)
+{
+    const uint8_t *record = blob + 32u + index * EVENT_LOG_RECORD_SIZE;
+
+    printf("%s type %u state %u reason %u reset 0x%02X cycle %u "
+           "time %u up %u repeat %u crc %04X\n", label, record[8], record[9],
+           record[10], record[11], log16(record + 12u),
+           (unsigned)log32(record), (unsigned)log32(record + 4u),
+           log16(record + 14u), log16(record + 16u));
+}
+
 static void cmd_log(const char *arg)
 {
     uint8_t blob[EVENT_LOG_BLOB_SIZE];
     uint16_t count;
-    uint16_t head;
-    uint16_t start;
-    int first;
+    uint16_t critical_head;
+    uint16_t fault_head;
+    uint8_t critical_count;
+    uint8_t fault_count;
 
     (void)arg;
     for (uint16_t off = 0u; off < EVENT_LOG_BLOB_SIZE; off += 3u) {
@@ -529,23 +543,29 @@ static void cmd_log(const char *arg)
         return;
     }
     count = log16(blob + 10u);
-    head = log16(blob + 12u);
-    start = (uint16_t)((head + EVENT_LOG_CAPACITY - count) %
-                       EVENT_LOG_CAPACITY);
-    printf("log count %u head %u seq %u last %u reset %u\n",
-           count, head, (unsigned)log32(blob + 16u),
-           (unsigned)log32(blob + 20u), blob[26]);
-    first = (count > 5u) ? (int)count - 5 : 0;
-    for (int i = first; i < (int)count; i++) {
+    critical_head = log16(blob + 12u);
+    fault_head = log16(blob + 14u);
+    critical_count = blob[27];
+    fault_count = blob[28];
+    printf("log count %u critical %u fault %u seq %u last %u reset %u\n",
+           count, critical_count, fault_count,
+           (unsigned)log32(blob + 16u), (unsigned)log32(blob + 20u), blob[26]);
+    int first = (critical_count > 5u) ? (int)critical_count - 5 : 0;
+    uint16_t start = (uint16_t)((critical_head + EVENT_LOG_CRITICAL_CAPACITY -
+                                 critical_count) % EVENT_LOG_CRITICAL_CAPACITY);
+    for (int i = first; i < (int)critical_count; i++) {
         uint16_t index = (uint16_t)((start + (uint16_t)i) %
-                                    EVENT_LOG_CAPACITY);
-        const uint8_t *record = blob + 32u + index * EVENT_LOG_RECORD_SIZE;
-
-        printf("#%d type %u state %u reason %u reset 0x%02X cycle %u "
-               "time %u up %u crc %04X\n", i + 1, record[8], record[9],
-               record[10], record[11], log16(record + 12u),
-               (unsigned)log32(record), (unsigned)log32(record + 4u),
-               log16(record + 14u));
+                                    EVENT_LOG_CRITICAL_CAPACITY);
+        print_log_record(blob, index, "critical");
+    }
+    first = (fault_count > 3u) ? (int)fault_count - 3 : 0;
+    start = (uint16_t)((fault_head + EVENT_LOG_FAULT_CAPACITY - fault_count) %
+                       EVENT_LOG_FAULT_CAPACITY);
+    for (int i = first; i < (int)fault_count; i++) {
+        uint16_t index = (uint16_t)(EVENT_LOG_CRITICAL_CAPACITY +
+                                    ((start + (uint16_t)i) %
+                                     EVENT_LOG_FAULT_CAPACITY));
+        print_log_record(blob, index, "fault");
     }
 }
 
@@ -578,6 +598,94 @@ static void cmd_rtcset(const char *arg)
            (unsigned)(readback[0] | ((uint32_t)readback[1] << 8) |
                       ((uint32_t)readback[2] << 16) |
                       ((uint32_t)readback[3] << 24)));
+}
+
+static bool read_rtc(uint32_t *epoch, uint8_t *status)
+{
+    uint8_t raw[4];
+
+    if (bus_read_reg(REG_RTC_STATUS, status, 1u) != 1 ||
+        bus_read_reg(REG_RTC_UNIX, raw, sizeof(raw)) != (int)sizeof(raw)) {
+        return false;
+    }
+    *epoch = (uint32_t)raw[0] | ((uint32_t)raw[1] << 8) |
+             ((uint32_t)raw[2] << 16) | ((uint32_t)raw[3] << 24);
+    return true;
+}
+
+static void cmd_rtctest(const char *arg)
+{
+    static const uint32_t test_epoch = 1700000000u;
+    uint8_t data[4] = {
+        (uint8_t)test_epoch, (uint8_t)(test_epoch >> 8),
+        (uint8_t)(test_epoch >> 16), (uint8_t)(test_epoch >> 24)
+    };
+    uint8_t status = 0u;
+    uint8_t log_offset = 26u;
+    uint8_t log_counts[3] = {0u, 0u, 0u};
+    uint32_t t0 = 0u;
+    uint32_t t1 = 0u;
+    uint32_t t2 = 0u;
+    uint32_t t3 = 0u;
+    bool ok = true;
+
+    (void)arg;
+    if (bus_write_reg(REG_RTC_UNIX, data, sizeof(data)) != (int)sizeof(data)) {
+        printf("rtctest FAIL set\n");
+        return;
+    }
+    sleep_ms(10u);
+    if (!read_rtc(&t0, &status) ||
+        ((status & (RTC_STATUS_SET | RTC_STATUS_VALID | RTC_STATUS_HEXT)) !=
+         (RTC_STATUS_SET | RTC_STATUS_VALID | RTC_STATUS_HEXT))) {
+        printf("rtctest FAIL status 0x%02X\n", status);
+        return;
+    }
+    sleep_ms(1200u);
+    if (!read_rtc(&t1, &status) || (t1 < t0) || ((t1 - t0) > 2u)) {
+        printf("rtctest FAIL advance %u -> %u\n", (unsigned)t0, (unsigned)t1);
+        return;
+    }
+
+    absolute_time_t deadline = make_timeout_time_ms(2200);
+    uint32_t previous = t1;
+    while (absolute_time_diff_us(get_absolute_time(), deadline) > 0) {
+        uint32_t current;
+        if (!read_rtc(&current, &status) || (current < previous) ||
+            ((current - previous) > 2u)) {
+            ok = false;
+            break;
+        }
+        previous = current;
+        sleep_ms(5u);
+    }
+    if (!ok) {
+        printf("rtctest FAIL torn read\n");
+        return;
+    }
+
+    (void)bus_fault(FAULT_MGR_STALL);
+    sleep_ms(2500u);
+    if (!read_rtc(&t2, &status) || (t2 < previous)) {
+        printf("rtctest FAIL manager recovery time\n");
+        return;
+    }
+    (void)bus_fault(FAULT_SYSTEM_RESET);
+    sleep_ms(1500u);
+    bus_recover();
+    if (!read_rtc(&t3, &status) || (t3 < t2) || ((t3 - t2) > 4u)) {
+        printf("rtctest FAIL reset persistence %u -> %u\n",
+               (unsigned)t2, (unsigned)t3);
+        return;
+    }
+    if ((bus_write_reg(REG_LOG_OFFSET, &log_offset, 1u) != 1) ||
+        (bus_read_reg(REG_LOG_DATA, log_counts, sizeof(log_counts)) !=
+         (int)sizeof(log_counts)) || (log_counts[1] == 0u)) {
+        printf("rtctest FAIL journal missing critical records\n");
+        return;
+    }
+    printf("rtctest PASS advance %u s, no torn reads, reset persistent, log %u\n",
+           (unsigned)(t3 - t0), log_counts[1]);
 }
 
 static void cmd_probe(const char *arg)
@@ -914,6 +1022,7 @@ static const cmd_desc_t command_table[] = {
     { "cmd", "cmd <n>", "write REG_CMD" },
     { "select", "select <n>", "write REG_SELECTED" },
     { "rtcset", "rtcset <unix>", "set bridge UTC seconds" },
+    { "rtctest", "rtctest", "short RTC runtime and reset-persistence test" },
     { "log", "log", "show latest bridge events" },
     { "probe", "probe <addr>", "probe one I2C address" },
     { "recover", "recover", "nine clocks and STOP on the I2C bus" },
@@ -1083,6 +1192,10 @@ static void handle_line(char *line)
     }
     if (strcmp(cmd, "rtcset") == 0) {
         cmd_rtcset(arg);
+        return;
+    }
+    if (strcmp(cmd, "rtctest") == 0) {
+        cmd_rtctest(arg);
         return;
     }
     if (strcmp(cmd, "log") == 0) {
