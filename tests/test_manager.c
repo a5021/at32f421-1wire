@@ -22,6 +22,14 @@ static bool pump_until_state(uint8_t want)
     return false;
 }
 
+static uint32_t event_sequence(void)
+{
+    return (uint32_t)event_log_byte(16u) |
+           ((uint32_t)event_log_byte(17u) << 8) |
+           ((uint32_t)event_log_byte(18u) << 16) |
+           ((uint32_t)event_log_byte(19u) << 24);
+}
+
 static int mock_reset_count(void)
 {
     int n = 0;
@@ -193,7 +201,12 @@ void test_manager_run(void)
     TF_CHECK(!manager_watchdog_poll(2000u));
     TF_CHECK_EQ(MGR_SEARCH, manager_state_reg() & 0x0Fu);
     TF_CHECK(!mock_busy());
-    TF_CHECK_EQ(2u, event_log_count());
+    TF_CHECK_EQ(4u, event_log_count());
+    TF_CHECK_EQ(4u, event_sequence());
+    TF_CHECK_EQ(EVENT_MGR_STALL_DETAIL,
+                event_log_byte(32u + EVENT_LOG_RECORD_SIZE + 8u));
+    TF_CHECK_EQ(EVENT_MGR_DMA_DETAIL,
+                event_log_byte(32u + 2u * EVENT_LOG_RECORD_SIZE + 8u));
     TF_CHECK_EQ(1u, event_log_reset_count());
 
     /* Repeated stalls request a system reset on the third attempt. */

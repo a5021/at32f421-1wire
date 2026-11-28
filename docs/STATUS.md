@@ -9,13 +9,14 @@ a 50 us guard made short stress runs clean, but both reduced `run quick` to
 32-34/48 by preventing normal manager progress. A low-level start gate and an
 operation-level gate also failed: deferring individual 1-Wire phases corrupts
 the operation. With the guard removed and the T22 observation window increased
-from 2 s to 15 s, both builds pass quick. `stress 1000` shows the honest residual
+from 2 s to 15 s, production passes quick; the diagnostic build differs only by
+the residual T53 random-fuzz failure. `stress 1000` shows the honest residual
 transport rate.
 
 | setup | result |
 |-------|--------|
 | `run quick`, production | 50/50 PASS on the current RTC/log/watchdog build |
-| `run quick`, `DIAG_BUILD=1` | 50/50 PASS on the current build |
+| `run quick`, `DIAG_BUILD=1` | 49/50 PASS; only residual T53 random fuzz failed |
 | `run full`, production | 57/58 PASS; only T53 random fuzz failed |
 | `stress 20000`, 400 kHz, current build | 2 retries/20000, 0 invalid/errors; max 6382 us |
 | `stress 1000`, 100 kHz, current build | 0 retries, 0 invalid/errors; max 24405 us |
@@ -34,8 +35,13 @@ transport rate.
 | manager watchdog | PASS: internal progress and I2C scheduling prevent false resets; forced stall recovers |
 | Pico host time sync | PASS: `TIME?` / `T<unix>` set bridge UTC before boot suite |
 | RTC runtime test | PASS: `rtctest` advancement, byte consistency, manager recovery and reset persistence |
-| linker `.noinit` | PASS: NOLOAD segment has `FileSiz=0`; firmware `.bin` is 19464 bytes |
-| host tests | 618 checks, 0 failures; Python register-map check passes |
+| RTC calendar validation | PASS: month lengths and leap years checked in hardware and host mock |
+| RTC set duration | 138 us maximum over 64 AT32F421 calls through DWT; timebase counts elapsed cycles |
+| idle-bus recovery | PASS: host regression resets software frame without SCL pulses or STOP |
+| `CMD_CLEAR_LOG` | PASS: deferred I2C-event queue is cleared with the journal |
+| manager stall diagnostics | PASS: host regression verifies sensor phase and TMR1/DMA records |
+| linker `.noinit` | PASS: NOLOAD segment has `FileSiz=0`; firmware `.bin` is 20220 bytes |
+| host tests | 635 checks, 0 failures; Python register-map check passes |
 | CMake | production and `DIAG_BUILD=ON` firmware builds link |
 
 Fixes in this build:
@@ -54,7 +60,18 @@ Fixes in this build:
   sub-phases, and the stall timer pauses while I2C prevents manager scheduling.
 - I2C faults now only set pending counters; the main loop drains them while
   idle. The journal uses separate 8-record critical and 4-record fault rings,
-  coalesces repeats and computes CRC through a table.
+  coalesces repeats and computes CRC through a table. `CMD_CLEAR_LOG` also
+  clears the deferred event queue, so a cleared journal stays empty.
+- Open-frame recovery checks the physical bus first. An idle SDA/SCL pair only
+  resets the software frame and reinitializes I2C; nine clocks and STOP are
+  reserved for a physically stuck bus.
+- RTC calendar reads reject impossible dates, including February 29 in
+  non-leap years. The main timebase now accumulates DWT elapsed cycles instead
+  of SysTick `COUNTFLAG`, so blocking RTC timeout loops cannot lose milliseconds.
+  Across 64 `rtc_set_time()` calls, the slowest measured 138 us on the bench
+  controller; the DWT timebase also covers timeout paths longer than 1 ms.
+- Manager stall records now include `sensor.phase`, TMR1 status/control/counter/
+  period/repetition and DMA3/DMA4 control/remaining counts in event types 8/9.
 - Production manager watchdog logs a stall after 2 s without internal progress,
   cancels and reinitializes 1-Wire hardware, then restarts search.
   Search/read/EEPROM/publish sub-phases count as progress. Three stalls within
@@ -99,10 +116,12 @@ Fixes in this build:
   `DIAG_BUILD=1` disables both; T46 accepts either policy. The watchdog defers
   on a new START/address, on SDA-low START/STOP-like states, and when SCL is low
   without an owed `TDBE`/`RDBF` byte. It also requires a 10 ms unchanged quiet
-  window so STOPF can win a GPIO-idle race. Recovery reports
-  `HEALTH_RECOVERED` only when SCL and SDA both finish high, otherwise
-  `HEALTH_RECOVERY_FAILED`; the SDA detector ignores frames waiting for data.
-  T46 verifies a 1200 ms live-master pause causes no recovery.
+  window so STOPF can win a GPIO-idle race. An already-idle physical bus only
+  resets the software frame and reinitializes I2C, without SCL pulses or STOP.
+  Physical recovery retains nine clocks and STOP. `HEALTH_RECOVERED` requires
+  both lines high, otherwise `HEALTH_RECOVERY_FAILED`; the SDA detector ignores
+  frames waiting for data. T46 verifies a 1200 ms live-master pause causes no
+  recovery.
 - Production also enables the independent WDT with a nominal 4 s timeout and
   reloads it once per main-loop pass. `HardFault_Handler` requests a system
   reset; `DIAG_BUILD=1` leaves the WDT off and preserves the debugger halt.

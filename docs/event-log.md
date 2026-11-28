@@ -11,9 +11,12 @@ freshness timestamps and an explanation for unexpected reboots.
 - `REG_RTC_STATUS` (`0x57`) reports set/valid/HEXT/stale/error state.
 - The ERTC backup domain preserves the calendar and set marker across WDT and
   software reset. Full power loss clears it; timestamps then use uptime.
-- If HEXT disappears, the last synchronized time is extrapolated with SysTick
-  and marked stale until the calendar can be read again.
+- If HEXT disappears, the last synchronized time is extrapolated with the
+  DWT-based millisecond timebase and marked stale until the calendar can be
+  read again.
 - A four-byte RTC read uses one latched snapshot, so it cannot mix two seconds.
+- Calendar reads reject impossible dates, including February 29 in non-leap
+  years and day-of-month values above the month length.
 
 The RP2040 tester requests time at startup with `TIME?`. The host answers with
 `T<unix-seconds>\n`; the tester writes the bridge RTC before starting its normal
@@ -69,8 +72,14 @@ use indices 8..11. For either ring, the oldest index is
 | 16 | 2 | CRC-16/CCITT-FALSE over record bytes 0..15 |
 
 Event types: `1` power-on, `2` WDT reset, `3` software reset, `4` manager stall,
-`5` manager soft recovery, `6` requested system reset, `7` I2C fault. Reasons:
-`1` timeout, `2` repeated stall, `3` BUSERR, `4` ARLOST, `5` OUF.
+`5` manager soft recovery, `6` requested system reset, `7` I2C fault. Type `8`
+stores manager-stall hardware detail: state=`sensor.phase`, reason=`TMR1.ISTS`,
+reset=`TMR1.CTRL1`, cycle=`TMR1.CNT`, repeat=`TMR1.PR`. Type `9` stores DMA
+detail: state=`TMR1.RPR`, reason=`DMA3.CTRL`, reset=`DMA4.CTRL`, cycle=`DMA3.DTCNT`,
+repeat=`DMA4.DTCNT`. Types 8/9 never coalesce, so each stall keeps its hardware
+snapshot. Their repeat field is hardware payload and may be zero; it is not an
+event count. Reasons for types 1..7: `1` timeout,
+`2` repeated stall, `3` BUSERR, `4` ARLOST, `5` OUF.
 
 I2C errors only set pending counters in `i2c_poll_frame()`. The main loop drains
 them while idle. Identical errors are coalesced into one record with a repeat
@@ -87,5 +96,6 @@ drivers, and restarts search. Three stalls within 60 seconds request a system
 reset. Any internal progress clears the reset-loop counter. `DIAG_BUILD` leaves
 this watchdog off for debugging.
 
-`CMD=8` clears the log at the next idle dispatch. Unlocked fault code `10` forces
-a stall; code `11` requests a logged software reset for RTC persistence tests.
+`CMD=8` clears both the journal and pending deferred I2C events at the next idle
+dispatch. Unlocked fault code `10` forces a stall; code `11` requests a logged
+software reset for RTC persistence tests.

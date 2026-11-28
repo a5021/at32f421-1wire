@@ -8,6 +8,7 @@ void aux_regs_init(void);
 void aux_regs_on_address(void);
 void aux_regs_on_stop(void);
 void aux_regs_abort(void);
+void aux_regs_clear_pending(void);
 void aux_regs_dispatch_pending(void);
 void aux_regs_poll(void);
 bool aux_regs_read(uint8_t addr, uint8_t *value);

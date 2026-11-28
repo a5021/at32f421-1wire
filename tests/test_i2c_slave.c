@@ -118,6 +118,18 @@ static void test_deferred_events(void)
                                       EVENT_LOG_RECORD_SIZE + 14u));
 }
 
+static void test_clear_log_pending(void)
+{
+    reset_all();
+    event_log_clear();
+    start_read();
+    i2c_hw_mock_set_status(STS1_BUSERR, 0u, 0x00000003u);
+    i2c_slave_poll();
+    manager_command(CMD_CLEAR_LOG);
+    aux_regs_poll();
+    TF_CHECK_EQ(0u, event_log_count());
+}
+
 static void test_stretch_model(void)
 {
     reset_all();
@@ -417,6 +429,13 @@ static void test_recovery_policy(void)
     TF_CHECK_EQ(0u, i2c_slave_reg_byte(REG_HEALTH));
 
     reset_all();
+    start_read();
+    i2c_hw_mock_set_status(0u, 0u, 0x00000003u);
+    i2c_slave_recover(300u);
+    TF_CHECK_EQ(1u, i2c_hw_mock_count(MOCK_EVT_RECOVER));
+    TF_CHECK_EQ(1u, i2c_hw_mock_event(i2c_mock_event_count - 1u).b);
+
+    reset_all();
     i2c_hw_mock_set_status(0u, 0u, 0x00000001u);
     i2c_slave_health_poll(110u);
     i2c_slave_health_poll(120u);
@@ -503,6 +522,7 @@ void test_i2c_slave_run(void)
     test_stop_address_order();
     test_repeated_start();
     test_deferred_events();
+    test_clear_log_pending();
     test_stretch_model();
     test_nack_lifetime();
     test_early_and_final_nack_positions();

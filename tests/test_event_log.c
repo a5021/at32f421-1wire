@@ -65,4 +65,14 @@ void test_event_log_run(void)
     event_log_clear();
     TF_CHECK_EQ(0u, event_log_count());
     TF_CHECK_EQ(0u, event_log_reset_count());
+
+    /* Hardware detail records keep each stall snapshot and never coalesce. */
+    event_log_add_ex(EVENT_MGR_STALL_DETAIL, 1u, 2u, 3u, 100u, 200u);
+    event_log_add_ex(EVENT_MGR_STALL_DETAIL, 1u, 2u, 3u, 300u, 400u);
+    TF_CHECK_EQ(2u, event_log_count());
+    TF_CHECK_EQ(100u, blob16(32u + 12u));
+    TF_CHECK_EQ(200u, blob16(32u + 14u));
+    TF_CHECK_EQ(300u, blob16(32u + EVENT_LOG_RECORD_SIZE + 12u));
+    TF_CHECK_EQ(400u, blob16(32u + EVENT_LOG_RECORD_SIZE + 14u));
+    event_log_clear();
 }

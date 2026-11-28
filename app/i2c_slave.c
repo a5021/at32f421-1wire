@@ -806,8 +806,10 @@ bool i2c_slave_recovery_due(uint32_t now_ms)
 void i2c_slave_recover(uint32_t now_ms)
 {
     uint32_t sts1 = i2c_hw_sts1();
+    uint32_t gpio = i2c_hw_gpio_idt();
+    bool bus_idle = (gpio & (SDA_BIT | SCL_BIT)) == (SDA_BIT | SCL_BIT);
     i2c_recovery_result_t result =
-        i2c_hw_recover(g_scl_hz, frame_owes_byte(sts1));
+        i2c_hw_recover(g_scl_hz, frame_owes_byte(sts1), bus_idle);
 
     if (result == I2C_RECOVERY_DEFERRED) {
         return;

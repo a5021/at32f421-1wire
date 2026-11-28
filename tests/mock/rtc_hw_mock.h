@@ -6,6 +6,8 @@
 
 void rtc_hw_mock_reset(void);
 void rtc_hw_mock_set_hext(bool ok);
+void rtc_hw_mock_set_civil(uint16_t year, uint8_t month, uint8_t day,
+                           uint8_t hour, uint8_t minute, uint8_t second);
 void rtc_hw_mock_advance(uint32_t ms);
 
 #endif /* RTC_HW_MOCK_H */

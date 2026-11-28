@@ -4,6 +4,11 @@
 #include "rtc.h"
 #include "rtc_hw.h"
 
+#ifdef __arm__
+#include "at32f421.h"
+#include "clock.h"
+#endif
+
 #define RTC_MAGIC               0x52544331u
 #define RTC_BACKUP_SET          0x00000001u
 
@@ -18,6 +23,7 @@ static uint32_t sw_last_ms;
 static uint32_t current_ms;
 static uint32_t last_tick_ms;
 static uint64_t uptime_ms;
+static volatile uint32_t rtc_last_set_us;
 
 static int32_t days_from_civil(int32_t year, uint32_t month, uint32_t day)
 {
@@ -98,6 +104,19 @@ static uint16_t backup_crc(uint32_t epoch, uint32_t flags)
     return ow_crc16(bytes, sizeof(bytes));
 }
 
+/* Retained for debugger inspection of the blocking ERTC update path. */
+static void rtc_note_set_duration(uint32_t start)
+{
+#ifdef __arm__
+    uint32_t hz = clock_ahb_hz();
+    uint32_t cycles = DWT->CYCCNT - start;
+
+    rtc_last_set_us = (hz != 0u) ? cycles / (hz / 1000000u) : cycles;
+#else
+    (void)start;
+#endif
+}
+
 void rtc_poll(uint32_t now_ms)
 {
     rtc_civil_t civil;
@@ -156,24 +175,31 @@ void rtc_init(void)
     rtc_poll(0u);
 }
 
-bool rtc_set_time(uint32_t unix_seconds)
+__attribute__((noinline)) bool rtc_set_time(uint32_t unix_seconds)
 {
     rtc_civil_t civil;
     uint32_t flags;
     uint16_t crc;
+    uint32_t started = 0u;
 
+#ifdef __arm__
+    started = DWT->CYCCNT;
+#endif
     set_error = true;
     if (!hw_ready || (unix_seconds < RTC_UNIX_MIN) ||
         (unix_seconds > RTC_UNIX_MAX)) {
+        rtc_note_set_duration(started);
         return false;
     }
     unix_to_civil(unix_seconds, &civil);
     if (!rtc_hw_set(&civil)) {
+        rtc_note_set_duration(started);
         return false;
     }
     flags = RTC_BACKUP_SET;
     crc = backup_crc(unix_seconds, flags);
     if (!rtc_hw_backup_write(unix_seconds, flags, crc)) {
+        rtc_note_set_duration(started);
         return false;
     }
     backup_epoch = unix_seconds;
@@ -183,6 +209,7 @@ bool rtc_set_time(uint32_t unix_seconds)
     time_valid = true;
     time_stale = false;
     set_error = false;
+    rtc_note_set_duration(started);
     return true;
 }
 

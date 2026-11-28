@@ -136,10 +136,12 @@ waiting for received data or still has queued transmit data, so a legal master
 pause between bytes is not treated as a fault. The watchdog uses the last
 address-match time, defers on a new START/address or SDA-low START/STOP-like
 states, and does not clock a low SCL unless the slave owes a `TDBE`/`RDBF` byte.
-A 10 ms unchanged quiet window lets STOPF win a GPIO-idle race. Recovery reports
-success only when all nine SCL pulses reached the pad and both lines finish high;
-otherwise `HEALTH_RECOVERY_FAILED` is set. `DIAG_BUILD=1` disables both mechanisms
-and leaves bits 3..5 clear.
+A 10 ms unchanged quiet window lets STOPF win a GPIO-idle race. If SDA/SCL are
+already high, recovery only resets the software frame and reinitializes I2C; it
+does not generate clocks or a STOP. Physical recovery uses nine SCL pulses and
+then a STOP, and reports success only when both lines finish high; otherwise
+`HEALTH_RECOVERY_FAILED` is set. `DIAG_BUILD=1` disables both mechanisms and
+leaves bits 3..5 clear.
 
 `CMD_CLEAR_COUNTERS` clears the counters, the flags and `REG_FRAMES`.
 `CMD=4` pauses the manager and `CMD=5` resumes it; the pause takes effect in
@@ -222,8 +224,8 @@ DS18B20 count publishes `0xFF` in all nine scratchpad bytes instead of a
 stale scratchpad.
 `REG_CMD` is queued: if the manager is busy, commands `1`..`5` run when the
 current cycle reaches its idle state, and a later command overwrites a
-still-pending one (`4` pauses, `5` resumes). Command `8` clears the event log at
-the next idle dispatch. Other values are ignored. A command byte corrupted in
+still-pending one (`4` pauses, `5` resumes). Command `8` clears the event log and
+any deferred I2C-event queue at the next idle dispatch. Other values are ignored. A command byte corrupted in
 flight is **not detectable** because `REG_CMD` is excluded from the map CRC, but
 the blast radius is bounded: unknown commands do nothing, `REG_SPEED` accepts
 only `0`/`1`, and `REG_SELECTED` masks to the low nibble and falls back to the

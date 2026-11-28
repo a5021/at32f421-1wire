@@ -9,6 +9,7 @@
 #endif
 
 #include "manager.h"
+#include "aux_regs.h"
 #include "event_log.h"
 #include "onewire.h"
 #include "ds18b20.h"
@@ -123,6 +124,7 @@ void manager_command(uint8_t cmd)
         return;
     }
     if (cmd == CMD_CLEAR_LOG) {
+        aux_regs_clear_pending();
         event_log_clear();
         wd_reset_count = 0u;
         wd_last_reset_ms = 0u;
@@ -866,8 +868,18 @@ bool manager_watchdog_poll(uint32_t now_ms)
     }
 
     if (!wd_stalled) {
+        ow_hal_debug_t hw;
+
+        ow_hal_debug_snapshot(&hw);
         event_log_add(EVENT_MGR_STALL, (uint8_t)manager_state,
                       EVENT_REASON_TIMEOUT, 0u, cycle_now);
+        event_log_add_ex(EVENT_MGR_STALL_DETAIL, (uint8_t)sensor.phase,
+                         (uint8_t)hw.timer_status, (uint8_t)hw.timer_control,
+                         (uint16_t)hw.timer_counter, (uint16_t)hw.timer_period);
+        event_log_add_ex(EVENT_MGR_DMA_DETAIL, (uint8_t)hw.timer_repeat,
+                         (uint8_t)hw.dma3_control, (uint8_t)hw.dma4_control,
+                         (uint16_t)hw.dma3_remaining,
+                         (uint16_t)hw.dma4_remaining);
         wd_stalled = true;
     }
     if ((wd_last_reset_ms != 0u) &&

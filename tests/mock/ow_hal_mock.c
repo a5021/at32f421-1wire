@@ -595,6 +595,13 @@ void ow_hal_cancel(void)
     log_ev(MOCK_EV_CANCEL, 0u, 0u);
 }
 
+void ow_hal_debug_snapshot(ow_hal_debug_t *out)
+{
+    if (out != 0) {
+        *out = (ow_hal_debug_t){0};
+    }
+}
+
 bool ow_hal_busy(void)
 {
     return g_active;

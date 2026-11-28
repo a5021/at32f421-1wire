@@ -128,6 +128,11 @@ bool rtc_hw_read(rtc_civil_t *out)
     uint8_t day;
     uint8_t month;
     uint8_t year;
+    uint16_t full_year;
+    uint8_t max_day;
+    static const uint8_t month_days[12] = {
+        31u, 28u, 31u, 30u, 31u, 30u, 31u, 31u, 30u, 31u, 30u, 31u
+    };
 
     if ((out == 0) || !rtc_hw_hext_ok()) {
         return false;
@@ -142,8 +147,16 @@ bool rtc_hw_read(rtc_civil_t *out)
     month = from_bcd((uint8_t)((date >> 8) & 0x1Fu));
     year = from_bcd((uint8_t)((date >> 16) & 0xFFu));
     if ((hour > 23u) || (minute > 59u) || (second > 59u) ||
-        (day == 0u) || (day > 31u) || (month == 0u) || (month > 12u) ||
-        (year > 99u)) {
+        (day == 0u) || (month == 0u) || (month > 12u) || (year > 99u)) {
+        return false;
+    }
+    full_year = (uint16_t)(2000u + year);
+    max_day = month_days[month - 1u];
+    if ((month == 2u) && ((full_year % 4u) == 0u) &&
+        (((full_year % 100u) != 0u) || ((full_year % 400u) == 0u))) {
+        max_day = 29u;
+    }
+    if (day > max_day) {
         return false;
     }
     out->year = (uint16_t)(2000u + year);

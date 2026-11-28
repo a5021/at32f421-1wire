@@ -179,11 +179,11 @@ void event_log_add_ex(uint8_t type, uint8_t manager_state, uint8_t reason,
     uint16_t capacity;
     uint16_t base;
     uint16_t last;
+    uint16_t sequence_delta;
     uint32_t timestamp;
 
-    if (repeats == 0u) {
-        return;
-    }
+    sequence_delta = ((type == EVENT_MGR_STALL_DETAIL) ||
+                      (type == EVENT_MGR_DMA_DETAIL)) ? 1u : repeats;
     if (!blob_valid()) {
         format_blob();
     }
@@ -203,7 +203,9 @@ void event_log_add_ex(uint8_t type, uint8_t manager_state, uint8_t reason,
     }
     if (*count != 0u) {
         last = base + (uint16_t)((*head + capacity - 1u) % capacity);
-        if (same_key(&log_blob.records[last], type, manager_state, reason,
+        if ((type != EVENT_MGR_STALL_DETAIL) &&
+            (type != EVENT_MGR_DMA_DETAIL) &&
+            same_key(&log_blob.records[last], type, manager_state, reason,
                      reset_cause)) {
             uint8_t *bytes = log_blob.records[last].bytes;
             uint16_t old_repeats = get16(bytes + 14u);
@@ -216,7 +218,7 @@ void event_log_add_ex(uint8_t type, uint8_t manager_state, uint8_t reason,
                 crc = crc16_update(crc, bytes[i]);
             }
             put16(bytes + 16u, crc);
-            log_blob.sequence += repeats;
+            log_blob.sequence += sequence_delta;
             log_blob.last_timestamp = timestamp;
             update_crc();
             return;
@@ -230,7 +232,7 @@ void event_log_add_ex(uint8_t type, uint8_t manager_state, uint8_t reason,
         (*count)++;
     }
     log_blob.count = (uint16_t)(log_blob.critical_count + log_blob.fault_count);
-    log_blob.sequence += repeats;
+    log_blob.sequence += sequence_delta;
     log_blob.last_timestamp = timestamp;
     update_crc();
 }

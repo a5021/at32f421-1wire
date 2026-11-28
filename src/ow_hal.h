@@ -23,6 +23,20 @@ extern "C" {
 void     ow_hal_init(void);
 void     ow_hal_cancel(void);
 
+typedef struct {
+    uint32_t timer_status;
+    uint32_t timer_control;
+    uint32_t timer_counter;
+    uint32_t timer_period;
+    uint32_t timer_repeat;
+    uint32_t dma3_control;
+    uint32_t dma3_remaining;
+    uint32_t dma4_control;
+    uint32_t dma4_remaining;
+} ow_hal_debug_t;
+
+void     ow_hal_debug_snapshot(ow_hal_debug_t *out);
+
 /* Non-zero while a hardware pass is running (software flag). */
 bool     ow_hal_busy(void);
 

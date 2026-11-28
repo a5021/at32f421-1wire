@@ -22,7 +22,8 @@ void i2c_hw_stop_rearm(void);
 void i2c_hw_abort(void);
 void i2c_hw_apply_speed(uint32_t scl_hz);
 bool i2c_hw_busy(void);
-i2c_recovery_result_t i2c_hw_recover(uint32_t scl_hz, bool allow_low_scl);
+i2c_recovery_result_t i2c_hw_recover(uint32_t scl_hz, bool allow_low_scl,
+                                     bool bus_idle);
 void i2c_hw_delay_us(uint32_t us);
 uint32_t i2c_hw_cycles(void);
 

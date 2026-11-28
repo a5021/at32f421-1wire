@@ -19,16 +19,22 @@
 - **Event log:** a CRC-protected 12-record ring lives in `.noinit (NOLOAD)`, survives
   WDT/software reset and is exposed through `0x58..0x5B`. Critical and fault
   rings are separate; I2C errors are deferred to the main loop, coalesced and
-  protected by table-driven CRC.
-- **RTC:** four-byte `REG_RTC_UNIX` reads use one latched snapshot. The Pico
-  `rtctest` command checks advancement, second-boundary consistency, manager
-  recovery and reset persistence.
+  protected by table-driven CRC. `CMD_CLEAR_LOG` clears deferred events too.
+  Manager-stall detail records capture sensor phase and TMR1/DMA state.
+- **RTC:** four-byte `REG_RTC_UNIX` reads use one latched snapshot. Calendar
+  reads reject impossible dates, including February 29 in non-leap years. The
+  main timebase accumulates DWT elapsed cycles instead of SysTick `COUNTFLAG`,
+  so blocking RTC updates cannot lose milliseconds; 64 measured sets had a
+  138 us maximum. The Pico `rtctest` command checks advancement,
+  second-boundary consistency, manager recovery and reset persistence.
 - **Bridge:** production builds restore SDA-stuck recovery and a 1 s open-frame
   watchdog. `DIAG_BUILD=1` disables both for diagnostics. The watchdog defers
   on START/address, SDA-low START/STOP-like states and a master-held low SCL
-  without an owed byte, then requires a 10 ms unchanged quiet window. Recovery
-  requires both SCL and SDA high and reports `HEALTH_RECOVERY_FAILED` otherwise;
-  T46 verifies a 1200 ms slow-master pause causes no recovery.
+  without an owed byte, then requires a 10 ms unchanged quiet window. An idle
+  physical bus only resets the software frame and reinitializes I2C; nine clocks
+  and STOP are reserved for physical recovery. Recovery requires both SCL and
+  SDA high and reports `HEALTH_RECOVERY_FAILED` otherwise; T46 verifies a
+  1200 ms slow-master pause causes no recovery.
 - **Bridge:** production enables an independent WDT with a nominal 4 s timeout,
   reloaded once per main-loop pass. HardFault requests a system reset;
   `DIAG_BUILD=1` keeps the WDT off and the fault handler halted for debugging.
@@ -59,7 +65,7 @@
 - **Tests:** I2C host coverage now exercises STOPF+ADDR7F order, repeated START,
   NACK lifetime/position, STOP gating, error priority, write policy, deferred
   speed/dispatch, latch abort, fault unlock/commit/abort, stretch release,
-  recovery, reset cause and frame timeout (618 checks).
+  recovery, reset cause and frame timeout (635 checks).
 - **Tests:** HAL request tests cover reset/read/write/wait slot counts and the
   DMA pulse terminator. STOPF trace verification covered 500 writes plus 500
   reads with correct STOP/NACK placement.

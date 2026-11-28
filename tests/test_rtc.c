@@ -50,6 +50,25 @@ void test_rtc_run(void)
     TF_CHECK((now.status & RTC_STATUS_VALID) != 0u);
     TF_CHECK((now.status & RTC_STATUS_STALE) == 0u);
 
+    /* Impossible calendar dates are rejected instead of normalized. */
+    rtc_hw_mock_set_civil(2024u, 2u, 31u, 0u, 0u, 0u);
+    rtc_poll(5000u);
+    rtc_snapshot(&now);
+    TF_CHECK((now.status & RTC_STATUS_VALID) == 0u);
+    TF_CHECK((now.status & RTC_STATUS_STALE) != 0u);
+
+    rtc_hw_mock_set_civil(2024u, 2u, 29u, 23u, 59u, 59u);
+    rtc_poll(5000u);
+    rtc_snapshot(&now);
+    TF_CHECK((now.status & RTC_STATUS_VALID) != 0u);
+    TF_CHECK((now.status & RTC_STATUS_STALE) == 0u);
+
+    rtc_hw_mock_set_civil(2023u, 2u, 29u, 0u, 0u, 0u);
+    rtc_poll(5000u);
+    rtc_snapshot(&now);
+    TF_CHECK((now.status & RTC_STATUS_VALID) == 0u);
+    TF_CHECK((now.status & RTC_STATUS_STALE) != 0u);
+
     /* The 32-bit millisecond tick wraps without breaking uptime. */
     rtc_init();
     rtc_poll(0xFFFFFFF0u);

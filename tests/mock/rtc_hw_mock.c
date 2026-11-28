@@ -31,6 +31,18 @@ void rtc_hw_mock_set_hext(bool ok)
     hext_ok = ok;
 }
 
+void rtc_hw_mock_set_civil(uint16_t year, uint8_t month, uint8_t day,
+                           uint8_t hour, uint8_t minute, uint8_t second)
+{
+    civil.year = year;
+    civil.month = month;
+    civil.day = day;
+    civil.hour = hour;
+    civil.minute = minute;
+    civil.second = second;
+    elapsed_ms = 0u;
+}
+
 void rtc_hw_mock_advance(uint32_t ms)
 {
     elapsed_ms += ms;
@@ -82,7 +94,24 @@ static void increment_second(void)
 
 bool rtc_hw_read(rtc_civil_t *out)
 {
-    if (!hext_ok || (out == 0)) {
+    static const uint8_t month_days[12] = {
+        31u, 28u, 31u, 30u, 31u, 30u, 31u, 31u, 30u, 31u, 30u, 31u
+    };
+    uint8_t max_day;
+
+    if (!hext_ok || (out == 0) || (civil.month == 0u) ||
+        (civil.month > 12u) || (civil.day == 0u) ||
+        (civil.hour > 23u) || (civil.minute > 59u) ||
+        (civil.second > 59u) || (civil.year < 2000u) ||
+        (civil.year > 2099u)) {
+        return false;
+    }
+    max_day = month_days[civil.month - 1u];
+    if ((civil.month == 2u) && ((civil.year % 4u) == 0u) &&
+        (((civil.year % 100u) != 0u) || ((civil.year % 400u) == 0u))) {
+        max_day = 29u;
+    }
+    if (civil.day > max_day) {
         return false;
     }
     while (elapsed_ms >= 1000u) {

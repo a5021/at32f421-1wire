@@ -93,6 +93,22 @@ void ow_hal_cancel(void)
     ow_hal_init();
 }
 
+void ow_hal_debug_snapshot(ow_hal_debug_t *out)
+{
+    if (out == 0) {
+        return;
+    }
+    out->timer_status = TMR1->ists;
+    out->timer_control = TMR1->ctrl1;
+    out->timer_counter = TMR1->cval;
+    out->timer_period = TMR1->pr;
+    out->timer_repeat = TMR1->rpr;
+    out->dma3_control = DMA1_CHANNEL3->ctrl;
+    out->dma3_remaining = DMA1_CHANNEL3->dtcnt_bit.cnt;
+    out->dma4_control = DMA1_CHANNEL4->ctrl;
+    out->dma4_remaining = DMA1_CHANNEL4->dtcnt_bit.cnt;
+}
+
 bool ow_hal_busy(void)
 {
     return ow_active;

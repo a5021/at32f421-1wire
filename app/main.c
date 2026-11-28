@@ -22,27 +22,30 @@
 
 static uint32_t g_ms;
 static uint32_t last_rtc_poll_ms;
+static uint32_t timebase_cycles;
+static uint32_t timebase_remainder;
+static uint32_t timebase_cycles_per_ms;
 
 static void timebase_init(void)
 {
-    /* HCLK/8 counts a millisecond without any interrupt; the main loop reads
-     * COUNTFLAG, so a long blocking pass only delays detection, never advances
-     * the clock early. */
-    SysTick->LOAD = (clock_ahb_hz() / 8000u) - 1u;
-    SysTick->VAL = 0u;
-    SysTick->CTRL = 0x00000001u;    /* HCLK/8, enable, no tick interrupt */
-
-    /* Cycle counter for measuring how long the manager blocks the loop. */
+    /* DWT counts every elapsed core cycle, including cycles spent in blocking
+     * RTC updates. SysTick COUNTFLAG would collapse multiple missed ticks. */
     CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
     DWT->CYCCNT = 0u;
     DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+    timebase_cycles = 0u;
+    timebase_remainder = 0u;
+    timebase_cycles_per_ms = clock_ahb_hz() / 1000u;
 }
 
 static void timebase_poll(void)
 {
-    if ((SysTick->CTRL & 0x00010000u) != 0u) {
-        g_ms++;
-    }
+    uint32_t now = DWT->CYCCNT;
+
+    timebase_remainder += now - timebase_cycles;
+    timebase_cycles = now;
+    g_ms += timebase_remainder / timebase_cycles_per_ms;
+    timebase_remainder %= timebase_cycles_per_ms;
 }
 
 #ifndef DIAG_BUILD

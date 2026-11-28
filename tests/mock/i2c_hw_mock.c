@@ -189,12 +189,13 @@ bool i2c_hw_busy(void)
     return (i2c_mock_sts2 & MOCK_BUSYF) != 0u;
 }
 
-i2c_recovery_result_t i2c_hw_recover(uint32_t scl_hz, bool allow_low_scl)
+i2c_recovery_result_t i2c_hw_recover(uint32_t scl_hz, bool allow_low_scl,
+                                     bool bus_idle)
 {
     if (!allow_low_scl && ((i2c_mock_gpio & 0x00000001u) == 0u)) {
         return I2C_RECOVERY_DEFERRED;
     }
-    record(MOCK_EVT_RECOVER, scl_hz, 0u);
+    record(MOCK_EVT_RECOVER, scl_hz, bus_idle ? 1u : 0u);
     i2c_mock_sts1 = 0u;
     i2c_mock_sts2 = 0u;
     if (i2c_mock_recover_result) {

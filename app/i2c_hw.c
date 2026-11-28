@@ -163,7 +163,8 @@ static void spin_us(uint32_t us)
 /* Nine clocks and a STOP free a slave left mid-byte. The caller must prove
  * the master stopped talking: either no address arrived for the open-frame
  * timeout, or SDA has been stuck low with SCL high for STUCK_MS. */
-i2c_recovery_result_t i2c_hw_recover(uint32_t scl_hz, bool allow_low_scl)
+i2c_recovery_result_t i2c_hw_recover(uint32_t scl_hz, bool allow_low_scl,
+                                     bool bus_idle)
 {
     bool scl_ok = true;
     bool recovered;
@@ -173,34 +174,36 @@ i2c_recovery_result_t i2c_hw_recover(uint32_t scl_hz, bool allow_low_scl)
     }
 
     I2C2->ctrl1_bit.i2cen = 0;
-    GPIOA->cfgr = (GPIOA->cfgr & ~0x0000000Fu) | 0x00000005u;
-    GPIOA->omode |= 0x00000003u;
-    GPIOA->odt |= (SDA_BIT | SCL_BIT);
-    spin_us(5u);
+    if (!bus_idle) {
+        GPIOA->cfgr = (GPIOA->cfgr & ~0x0000000Fu) | 0x00000005u;
+        GPIOA->omode |= 0x00000003u;
+        GPIOA->odt |= (SDA_BIT | SCL_BIT);
+        spin_us(5u);
 
-    {
-        for (int i = 0; i < 9; i++) {
-            GPIOA->odt &= ~SCL_BIT;
-            spin_us(5u);
-            GPIOA->odt |= SCL_BIT;
-            spin_us(5u);
-            if ((GPIOA->idt & SCL_BIT) == 0u) {
-                scl_ok = false;
-                break;
+        {
+            for (int i = 0; i < 9; i++) {
+                GPIOA->odt &= ~SCL_BIT;
+                spin_us(5u);
+                GPIOA->odt |= SCL_BIT;
+                spin_us(5u);
+                if ((GPIOA->idt & SCL_BIT) == 0u) {
+                    scl_ok = false;
+                    break;
+                }
+            }
+            if (scl_ok) {
+                GPIOA->odt &= ~SDA_BIT;
+                spin_us(5u);
+                GPIOA->odt |= SCL_BIT;
+                spin_us(5u);
+                GPIOA->odt |= SDA_BIT;
+                spin_us(5u);
             }
         }
-        if (scl_ok) {
-            GPIOA->odt &= ~SDA_BIT;
-            spin_us(5u);
-            GPIOA->odt |= SCL_BIT;
-            spin_us(5u);
-            GPIOA->odt |= SDA_BIT;
-            spin_us(5u);
-        }
-    }
 
-    GPIOA->cfgr = (GPIOA->cfgr & ~0x0000000Fu) | 0x0000000Au;
-    GPIOA->omode |= 0x00000003u;
+        GPIOA->cfgr = (GPIOA->cfgr & ~0x0000000Fu) | 0x0000000Au;
+        GPIOA->omode |= 0x00000003u;
+    }
     i2c_hw_init(scl_hz);
 
     recovered = scl_ok &&

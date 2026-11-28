@@ -109,6 +109,8 @@ extern "C" {
 #define EVENT_MGR_RECOVER       5u
 #define EVENT_SYSTEM_RESET      6u
 #define EVENT_I2C_FAULT         7u
+#define EVENT_MGR_STALL_DETAIL  8u
+#define EVENT_MGR_DMA_DETAIL    9u
 
 #define EVENT_REASON_TIMEOUT    1u
 #define EVENT_REASON_REPEAT     2u

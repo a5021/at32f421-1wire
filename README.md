@@ -147,7 +147,7 @@ Requires `arm-none-eabi-gcc` (newlib) and GNU make.
 
 ```sh
 make            # build/at32f421-1wire.elf + .hex + .bin
-make test       # host tests + Python register-map check (618 checks)
+make test       # host tests + Python register-map check (635 checks)
 make DIAG_BUILD=1   # diagnostics: no I2C recovery, hardware WDT or manager watchdog
 make size
 ```

@@ -67,6 +67,11 @@ void aux_regs_abort(void)
     aux_regs_on_address();
 }
 
+void aux_regs_clear_pending(void)
+{
+    memset(pending_events, 0, sizeof(pending_events));
+}
+
 void aux_regs_dispatch_pending(void)
 {
     if (rtc_dispatch_pending) {
