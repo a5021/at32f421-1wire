@@ -7,7 +7,7 @@ AT32F421F8P7 (Cortex-M4, 64K flash, 16K SRAM, TSSOP20).
 
 | Signal | Pin | Notes |
 |--------|-----|-------|
-| 1-Wire bus | PA10 | TMR1_CH3, MUX 2, open-drain + 4.7k pull-up; 93 ohm series resistor at MCU |
+| 1-Wire bus | PA10 | TMR1_CH3, MUX 2, open-drain + 4.7k pull-up; 22 ohm series resistor at MCU |
 | Strong pull-up | PA10 | push-pull output of the same pin (no MOSFET) |
 | I2C2 SCL | PA0 | MUX 4, open-drain, external pull-up |
 | I2C2 SDA | PA1 | MUX 4, open-drain, external pull-up |
@@ -15,13 +15,13 @@ AT32F421F8P7 (Cortex-M4, 64K flash, 16K SRAM, TSSOP20).
 The manager issues Read Power Supply (`0xB4`) with Skip ROM. If any DS18B20
 reports parasite power, PA10 switches to push-pull during conversion; an
 all-external bus keeps strong pull-up off. `REG_FLAGS.0x40` publishes the
-detected mode. **Measured limitation:** with seven parasite sensors and the
-93 ohm series resistor, bus voltage falls below 3 V during Convert T. Do not
-use this configuration for parasite-power acceptance. Connect external VDD,
-put a MOSFET strong pull-up on the bus side of the resistor, or reduce the
-resistor and repeat both voltage and I2C-coupling tests. For a P-channel MOSFET,
-connect source to 3V3, drain to the bus side of 93 ohm, and drive the gate from
-a separate active-low GPIO.
+detected mode. **Current 22 ohm hardware:** bus voltage is normal, but a
+1200 s soak at 400 kHz produced 509 retries in 182758 good reads
+(2.79/1000), above the 1/1000 target. Zero invalid/errors does not make this
+configuration acceptable for combined parasite-power and I2C operation.
+Connect external VDD or put a MOSFET strong pull-up on the bus side of the
+resistor. For a P-channel MOSFET, connect source to 3V3, drain to the bus side
+of 22 ohm, and drive the gate from a separate active-low GPIO.
 
 ## Engine
 

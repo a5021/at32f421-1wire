@@ -15,17 +15,21 @@ transport rate.
 
 | setup | result |
 |-------|--------|
-| `run quick`, production | 50/50 PASS on the current RTC/log/watchdog build |
-| `run quick`, `DIAG_BUILD=1` | 49/50 PASS; only residual T53 random fuzz failed |
-| `run full`, production | 57/58 PASS; only T53 random fuzz failed |
-| `stress 20000`, 400 kHz, current build | 2 retries/20000, 0 invalid/errors; max 6382 us |
-| `stress 1000`, 100 kHz, current build | 0 retries, 0 invalid/errors; max 24405 us |
+| `run quick`, production, 93 ohm | 50/50 PASS on the RTC/log/watchdog review build |
+| `run quick`, `DIAG_BUILD=1`, 93 ohm | 49/50 PASS; only residual T53 random fuzz failed |
+| `run full`, production, 93 ohm | 57/58 PASS; only T53 random fuzz failed |
+| `stress 20000`, 400 kHz, 93 ohm | 2 retries/20000, 0 invalid/errors; max 6382 us |
+| `stress 1000`, 100 kHz, 93 ohm | 0 retries, 0 invalid/errors; max 24405 us |
+| `run soak 1200`, 400 kHz, 22 ohm | 182758 good, 204 torn, 509 retries, 0 invalid/errors; max 6494 us |
+| `run soak 1200` suite, 22 ohm | 57/58 PASS; only residual T53 random fuzz failed |
 | T46 SDA-stuck policy | PASS in production and diagnostic builds |
 | T46 open-frame timeout | PASS: production recovers, diagnostic waits for next address |
 | T46 slow master pause | PASS: no recovery during a 1200 ms SCL-low write pause |
 | T46 active abort PE cycle | PASS: abort counter incremented; next frame worked in 6.35 ms |
 | DS18B20 hot-plug | PASS: unplug/replug, rescan found 9 devices/7 DS18B20; ROM CRC and three rescans stable |
-| parasite bus voltage | FAIL: below 3 V during seven-sensor Convert T with 93 ohm |
+| parasite bus voltage, 93 ohm | FAIL: below 3 V during seven-sensor Convert T |
+| parasite bus voltage, 22 ohm | normal per user; no numeric voltage recorded |
+| 22 ohm transport acceptance | FAIL: 2.79 retries/1000 at 400 kHz, above the 1/1000 target |
 | reset-cause health bits | PASS: forced HardFault gave `0x80`; WDT timeout gave `0x40` |
 | hardware WDT timeout | PASS: suppressed reload caused reboot and `CRM_WDTRSTF` |
 | HardFault reset | PASS: production handler caused reboot and `CRM_SWRSTF` |
@@ -79,16 +83,18 @@ Fixes in this build:
 - Read Power Supply (`0xB4`, Skip ROM) detects the wired-AND power mode before
   each conversion. Strong pull-up is enabled only when at least one DS18B20 is
   parasite-powered; `FLAG_BUS_PARASITE` (`0x40`) publishes the result. The bench
-  currently reports parasite mode (`REG_FLAGS=0x5D`), but its bus voltage was
-  measured below 3 V during seven-sensor Convert T with 93 ohm. The transport
-  results below therefore do not validate parasite-power operation.
+  currently reports parasite mode (`REG_FLAGS=0x5D`). The former 93 ohm
+  hardware measured below 3 V during seven-sensor Convert T. The installed
+  22 ohm hardware has normal bus voltage per user, but its 400 kHz retry rate
+  is 2.79/1000, so combined parasite-power and I2C operation is not accepted.
 - Early NACK diagnostics count only `ACKFAIL` after byte 128 and before the
   last map byte, then record `tx_index`; stress output includes
   GATE/START/BUS/early-NACK.
-- The current production full run is 57/58: only T53 random fuzz failed. No
-  manager system-reset records appeared. `stress 20000` at 400 kHz produced 2
-  retries: one FF-tail and one byte-diff at offset 193, with zero invalid/errors.
-  This is 0.1 retry/1000, inside the acceptance target.
+- The 22 ohm `run soak 1200` suite is 57/58: only T53 random fuzz failed.
+  T36 recorded 182758 good, 204 torn and 509 retries, with zero invalid/errors
+  and a 6494 us maximum read. Retries are 2.79/1000, above the 1/1000 target;
+  495 occurred while the manager was busy, mainly during sensor reads. No
+  manager reset-loop escalation appeared (`reset 0` in the post-run journal).
 - Earlier three 400 kHz `stress 1000` runs gave validate/early-NACK pairs
   1/4, 6/6 and 3/2, with early positions 148, 236 and 254. GATE, START and BUS
   stayed zero. The 100 kHz run had 6 validate but zero early NACK, showing a
@@ -159,18 +165,17 @@ Fixes in this build:
 
 The remaining transport retry correlated with PA10 edge activity. No software
 guard is retained because it trades transport errors for a non-functional
-1-Wire manager. The installed 93 ohm PA10 series resistor reduced 400 kHz
-`stress 1000` to zero retries in three runs and `stress 5000` to 3 retries,
-confirming the coupling path. Layout and pull-up tuning remain optional.
+1-Wire manager. The 93 ohm PA10 resistor reduced short 400 kHz runs to
+0.1-0.6 retries/1000. The installed 22 ohm resistor fixes parasite-bus voltage
+but raises the 1200 s soak rate to 2.79/1000, so it fails transport acceptance.
 
 `torn` counts CRC-valid reads whose two `REG_SEQ` probes crossed a publish. It
 is a snapshot-boundary observation, not a failed transfer or a retry. `retries`
 counts CRC or transport failures that the master had to repeat. Acceptance
 target: zero invalid/errors and at most one retry per 1000 reads at 400 kHz.
-The final three 1000-read runs meet it with zero retries. Two 20 000-read runs at
-400 kHz produced 5 retries total: 0.125/1000, with an approximate one-sided
-95% Poisson upper bound of 0.27/1000. Two 20 000-read runs at 100 kHz also
-produced 5/40000, with zero invalid/errors.
+The 22 ohm soak has zero invalid/errors but 509/182758 retries, so it does not
+meet the target. The earlier 93 ohm 20 000-read runs produced 5/40000 retries
+(0.125/1000), with zero invalid/errors.
 
 ## Root-cause decision: clock stretching
 
@@ -288,30 +293,25 @@ concurrency; the remaining retry is therefore treated as a PA10 coupling or
 in-flight pass overlap issue.
 
 ## Remaining
-- With the 93 ohm PA10 resistor, short and long 400 kHz stress meet the target
-  of at most one retry per 1000 reads. The two 20 000-read runs still produced
-  5 retries total and 2 early NACKs in one run, so the residual rate is not
-  zero.
+- The installed 22 ohm PA10 resistor gives normal parasite-bus voltage, but the
+  1200 s soak produced 2.79 retries/1000 at 400 kHz, above the 1/1000 target.
+  The earlier 93 ohm hardware met the transport target but measured below 3 V.
+  Neither configuration is accepted for combined parasite-power and I2C use.
 - The default 165 us 1-Wire slot remains an intentional DS18B20 timing
   deviation; the strict 120 us option is measured but raises I2C retries.
-- The bench reports parasite power (`REG_FLAGS=0x5D`), and measured bus voltage
-  is below 3 V during seven-sensor Convert T with 93 ohm. This configuration is
-  not valid for parasite-power acceptance. Use external VDD, a bus-side MOSFET
-  strong pull-up, or a lower resistor and repeat voltage/coupling tests.
 - The root cause of the rare `MGR_CONVERT`/`ow_active` freeze is still not
   isolated. The new manager watchdog now detects it after 2 s, logs the event,
   cancels 1-Wire hardware and restarts search; repeated stalls request reset.
 
 ## Next
 
-1. Long 400/100 kHz soaks and physical DS18B20 hot-plug are complete. The user
-   chose to keep the current 93 ohm hardware temporarily; parasite-power
-   hardware acceptance remains excluded until external VDD, a bus-side MOSFET
-   strong pull-up or lower resistance is applied.
-2. The 100-220 ohm PA10 series-resistor step is complete with 93 ohm. Further
-   layout/ground-return separation or a different 1-Wire pin is optional.
-3. Current-build full and short stress verification is complete. Do not start
-   additional full/soak/long stress runs unless explicitly requested.
+1. The 22 ohm 20-minute soak is complete and fails transport acceptance. Use
+   external VDD or a bus-side MOSFET strong pull-up, then repeat voltage and
+   coupling tests.
+2. The 22 ohm resistor step is rejected for combined parasite/I2C operation.
+   Keep 93 ohm only as a transport reference, not as parasite-power acceptance.
+3. Current-build verification is complete. Do not start additional
+   full/soak/long stress runs unless explicitly requested.
 
 Tried and useless: 100 uF on the 3.3 V rail (7/8/7 retries) and lowering the
 1-Wire DMA priority to low (4/10/4, inside the run-to-run spread). Both were
