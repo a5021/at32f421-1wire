@@ -86,7 +86,7 @@ registers, invalid-slot markers). Short summary:
 | Address | Name | Meaning |
 |---------|------|---------|
 | `0x00` | `REG_MAGIC` | `0x5A` sanity byte |
-| `0x01` | `REG_VERSION` | Register-map version `0x06` |
+| `0x01` | `REG_VERSION` | Register-map version `0x07` |
 | `0x02` | `REG_FLAGS` | Search/busy/snapshot/error/parasite-power flags |
 | `0x03` | `REG_DEVICES` | Total devices found (may exceed 16) |
 | `0x04` | `REG_DS18B20` | DS18B20 count (may exceed 16) |
@@ -97,6 +97,9 @@ registers, invalid-slot markers). Short summary:
 | `0x30..0x3F` | `REG_TEMP_STATUS` | Per-sensor status, `0xFF` invalid |
 | `0x40..0x47` | `REG_EEPROM` | Last DS2431 read block |
 | `0x48` | `REG_EEPROM_STATUS` | DS2431 status (`0x00` OK, `0xFF` invalid) |
+| `0x53..0x56` | `REG_RTC_UNIX` | UTC seconds set over I2C |
+| `0x57` | `REG_RTC_STATUS` | RTC valid/source/stale flags |
+| `0x58..0x5B` | `REG_LOG_*` | Paged 14-event journal with timestamps |
 | `0x60` | `REG_CMD` | Command: `1` rescan, `2` reread DS2431, `3` clear counters |
 | `0x61` | `REG_SELECTED` | Sensor whose scratchpad is exposed (low nibble, writable) |
 | `0x70..0x78` | `REG_SCRATCH` | Selected DS18B20 scratchpad (9 bytes) |
@@ -118,10 +121,15 @@ slave timing, but a 400 kHz master is needed to verify 400 kHz on the wire.
 The Pico tester requests 440 kHz to compensate for the DW_apb_i2c overhead
 and measures 400 kHz on SCL.
 
-Only `REG_SPEED`, `REG_CMD`, `REG_SELECTED` and unlocked `REG_FAULT` are
-writable; writes to any other register are ignored. STOP-latched commands and
-selections are dispatched at the next idle main-loop point. `REG_FAULT` requires
-key `0xA5` followed by a code within 10 ms.
+Only `REG_SPEED`, `REG_RTC_UNIX`, `REG_LOG_OFFSET`, `REG_CMD`, `REG_SELECTED`
+and unlocked `REG_FAULT` are writable; writes to any other register are ignored.
+STOP-latched commands, selections and RTC writes are dispatched at the next idle
+main-loop point. `REG_FAULT` requires key `0xA5` followed by a code within 10 ms.
+
+The ERTC clock uses `HEXT/32` and survives WDT/software reset. The Pico tester
+requests host UTC at startup (`TIME?`), then sets the bridge before running its
+boot suite. The 14-event journal survives WDT/software reset in `.noinit`; its
+format and Linux read procedure are in `docs/event-log.md`.
 
 ### Conformance tester (RP2040)
 
@@ -137,8 +145,8 @@ Requires `arm-none-eabi-gcc` (newlib) and GNU make.
 
 ```sh
 make            # build/at32f421-1wire.elf + .hex + .bin
-make test       # host tests + Python register-map check (488 checks)
-make DIAG_BUILD=1   # diagnostic build: no automatic I2C recovery or hardware WDT
+make test       # host tests + Python register-map check (539 checks)
+make DIAG_BUILD=1   # diagnostics: no I2C recovery, hardware WDT or manager watchdog
 make size
 ```
 

@@ -43,8 +43,10 @@ Flash: hold BOOTSEL, plug the Pico in, copy `build/i2c_tester.uf2` to the
 
 ## Running
 
-On power-up the tester waits up to 3 s for the USB console, probes `0x42`,
-and runs the full suite. Commands:
+On power-up the tester waits up to 3 s for the USB console, requests host UTC,
+probes `0x42`, and runs the full suite. If no host answers `TIME?` with
+`T<unix-seconds>`, it continues with the bridge's existing time or uptime.
+`tools/bench.ps1` answers automatically from the Windows UTC clock. Commands:
 
 ```
 run quick        T01-T34, about 40 s
@@ -66,6 +68,8 @@ dump [start] [len]   hex dump of the register map (default 0x00, 96 bytes)
 reg <addr>       read one register
 cmd <n>          write REG_CMD
 select <n>       write REG_SELECTED
+rtcset <unix>    set bridge UTC seconds
+log              show latest timestamped bridge events
 probe <addr>     probe one I2C address
 recover          nine clocks and STOP on the I2C bus
 health [clear]   bus health: transactions, missed frames, sticky flags, verdict

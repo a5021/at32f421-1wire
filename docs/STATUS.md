@@ -2,7 +2,7 @@
 
 Updated: 2026-11-28
 
-## Current build (register map 0x06)
+## Current build (register map 0x07)
 
 The I2C priority guard was tested and rejected. A 1 ms whole-manager guard and
 a 50 us guard made short stress runs clean, but both reduced `run quick` to
@@ -14,9 +14,9 @@ transport rate.
 
 | setup | result |
 |-------|--------|
-| `run quick`, production watchdog build | 50/50 PASS with 93 ohm PA10 series resistor |
-| `run quick`, `DIAG_BUILD=1` | 50/50 PASS |
-| `run full`, production | 58/58 PASS with 93 ohm |
+| `run quick`, last pre-RTC verification | 50/50 PASS with 93 ohm PA10 series resistor |
+| `run quick`, `DIAG_BUILD=1`, pre-RTC | 50/50 PASS |
+| `run full`, last pre-RTC verification | 58/58 PASS with 93 ohm |
 | `stress 1000`, 400 kHz, 93 ohm | three final runs: 0 retries each, 0 invalid/errors |
 | `stress 5000`, 400 kHz, 93 ohm | 3 retries, 0 invalid/errors |
 | `stress 20000`, 400 kHz, 93 ohm | two runs: 2 + 3 retries; 5/40000 total, 0 invalid/errors |
@@ -32,13 +32,27 @@ transport rate.
 | reset-cause health bits | PASS: forced HardFault gave `0x80`; WDT timeout gave `0x40` |
 | hardware WDT timeout | PASS: suppressed reload caused reboot and `CRM_WDTRSTF` |
 | HardFault reset | PASS: production handler caused reboot and `CRM_SWRSTF` |
-| host tests | 488 checks, 0 failures; Python register-map check passes |
+| RTC set/read | PASS: I2C set, one-second advance, status `0x07` |
+| RTC reset persistence | PASS: calendar continued across forced HardFault reset |
+| event log | PASS: power/reset/stall/recovery records with RTC timestamps and valid CRC |
+| manager watchdog | PASS: forced stall produced soft-recovery and system-reset records |
+| Pico host time sync | PASS: `TIME?` / `T<unix>` set bridge UTC before boot suite |
+| host tests | 539 checks, 0 failures; Python register-map check passes |
 | CMake | production and `DIAG_BUILD=ON` firmware builds link |
 
 Fixes in this build:
 - `STS1` and `STS2` reads that clear `ADDR7F` are adjacent in generated `-O2`
   assembly.
-- Register-map version is `0x06`; the tester reads the shared version constant.
+- Register-map version is `0x07`; the tester reads the shared version constant.
+- ERTC provides UTC seconds from `HEXT/32` (`DIVA=124`, `DIVB=1999`). I2C can
+  set time at `0x53..0x56`; BPR preserves it across WDT/software reset. The Pico
+  tester requests host UTC at startup and sets the bridge before its boot suite.
+- A 14-record CRC-protected event log in `.noinit` survives WDT/software reset.
+  It stores RTC/uptime timestamps, manager state, reason, reset cause and cycle;
+  `0x58..0x5B` provides paged reads. Format: `docs/event-log.md`.
+- Production manager watchdog logs a stall after 2 s without progress, cancels
+  and reinitializes 1-Wire hardware, then restarts search. Three stalls within
+  60 s request system reset. `DIAG_BUILD` disables it.
 - Read Power Supply (`0xB4`, Skip ROM) detects the wired-AND power mode before
   each conversion. Strong pull-up is enabled only when at least one DS18B20 is
   parasite-powered; `FLAG_BUS_PARASITE` (`0x40`) publishes the result. The bench
@@ -256,10 +270,9 @@ in-flight pass overlap issue.
   is below 3 V during seven-sensor Convert T with 93 ohm. This configuration is
   not valid for parasite-power acceptance. Use external VDD, a bus-side MOSFET
   strong pull-up, or a lower resistor and repeat voltage/coupling tests.
-- Starting `run full` immediately after an aborted full run can leave the
-  manager in `MGR_CONVERT` with `ow_active` set and the cycle counter frozen.
-  A target reset clears it; fresh-reset full runs pass. Trigger is not yet
-  isolated.
+- The root cause of the rare `MGR_CONVERT`/`ow_active` freeze is still not
+  isolated. The new manager watchdog now detects it after 2 s, logs the event,
+  cancels 1-Wire hardware and restarts search; repeated stalls request reset.
 
 ## Next
 
@@ -269,6 +282,8 @@ in-flight pass overlap issue.
    strong pull-up or lower resistance is applied.
 2. The 100-220 ohm PA10 series-resistor step is complete with 93 ohm. Further
    layout/ground-return separation or a different 1-Wire pin is optional.
+3. Do not start full/soak/long stress runs unless explicitly requested; use
+   short targeted checks only.
 
 Tried and useless: 100 uF on the 3.3 V rail (7/8/7 retries) and lowering the
 1-Wire DMA priority to low (4/10/4, inside the run-to-run spread). Both were

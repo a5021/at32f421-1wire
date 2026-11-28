@@ -9,6 +9,7 @@
 #include "pico/stdlib.h"
 
 #include "crc8.h"
+#include "event_log.h"
 #include "i2c_util.h"
 #include "lineedit.h"
 #include "regmap.h"
@@ -122,7 +123,7 @@ static const char *st_text(uint8_t st)
 {
     static const char *const names[] = {
         "ok", "busy", "no presence", "crc error", "param",
-        "bus error", "end"
+        "bus error", "end", "timeout"
     };
 
     return (st < sizeof(names) / sizeof(names[0])) ? names[st] : "-";
@@ -490,6 +491,95 @@ static void cmd_select(const char *arg)
     printf(select_sensor(v) ? "selected %u\n" : "select failed\n", v);
 }
 
+static uint16_t log16(const uint8_t *p)
+{
+    return (uint16_t)p[0] | ((uint16_t)p[1] << 8);
+}
+
+static uint32_t log32(const uint8_t *p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+           ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+static void cmd_log(const char *arg)
+{
+    uint8_t blob[EVENT_LOG_BLOB_SIZE];
+    uint16_t count;
+    uint16_t head;
+    uint16_t start;
+    int first;
+
+    (void)arg;
+    for (uint16_t off = 0u; off < EVENT_LOG_BLOB_SIZE; off += 3u) {
+        uint8_t offset = (uint8_t)off;
+        size_t len = EVENT_LOG_BLOB_SIZE - off;
+
+        if (len > 3u) {
+            len = 3u;
+        }
+        if (bus_write_reg(REG_LOG_OFFSET, &offset, 1u) != 1 ||
+            bus_read_reg(REG_LOG_DATA, blob + off, len) != (int)len) {
+            printf("log read failed at %u\n", (unsigned)off);
+            return;
+        }
+    }
+    if (log32(blob) != 0x31565445u) {
+        printf("log invalid magic %08X\n", (unsigned)log32(blob));
+        return;
+    }
+    count = log16(blob + 10u);
+    head = log16(blob + 12u);
+    start = (uint16_t)((head + EVENT_LOG_CAPACITY - count) %
+                       EVENT_LOG_CAPACITY);
+    printf("log count %u head %u seq %u last %u reset %u\n",
+           count, head, (unsigned)log32(blob + 16u),
+           (unsigned)log32(blob + 20u), blob[26]);
+    first = (count > 5u) ? (int)count - 5 : 0;
+    for (int i = first; i < (int)count; i++) {
+        uint16_t index = (uint16_t)((start + (uint16_t)i) %
+                                    EVENT_LOG_CAPACITY);
+        const uint8_t *record = blob + 32u + index * EVENT_LOG_RECORD_SIZE;
+
+        printf("#%d type %u state %u reason %u reset 0x%02X cycle %u "
+               "time %u up %u crc %04X\n", i + 1, record[8], record[9],
+               record[10], record[11], log16(record + 12u),
+               (unsigned)log32(record), (unsigned)log32(record + 4u),
+               log16(record + 14u));
+    }
+}
+
+static void cmd_rtcset(const char *arg)
+{
+    uint32_t epoch = (uint32_t)strtoul(arg, NULL, 0);
+    uint8_t data[4];
+    uint8_t status = 0u;
+    uint8_t readback[4];
+
+    data[0] = (uint8_t)epoch;
+    data[1] = (uint8_t)(epoch >> 8);
+    data[2] = (uint8_t)(epoch >> 16);
+    data[3] = (uint8_t)(epoch >> 24);
+    if (bus_write_reg(REG_RTC_UNIX, data, sizeof(data)) != (int)sizeof(data)) {
+        printf("rtc write failed\n");
+        return;
+    }
+    sleep_ms(5u);
+    if (bus_read_reg(REG_RTC_STATUS, &status, 1u) != 1) {
+        printf("rtc status read failed\n");
+        return;
+    }
+    if (bus_read_reg(REG_RTC_UNIX, readback, sizeof(readback)) !=
+        (int)sizeof(readback)) {
+        printf("rtc readback failed\n");
+        return;
+    }
+    printf("rtc %u status 0x%02X readback %u\n", (unsigned)epoch, status,
+           (unsigned)(readback[0] | ((uint32_t)readback[1] << 8) |
+                      ((uint32_t)readback[2] << 16) |
+                      ((uint32_t)readback[3] << 24)));
+}
+
 static void cmd_probe(const char *arg)
 {
     if ((arg == NULL) || (arg[0] == '\0')) {
@@ -823,6 +913,8 @@ static const cmd_desc_t command_table[] = {
     { "reg", "reg <addr>", "read one register" },
     { "cmd", "cmd <n>", "write REG_CMD" },
     { "select", "select <n>", "write REG_SELECTED" },
+    { "rtcset", "rtcset <unix>", "set bridge UTC seconds" },
+    { "log", "log", "show latest bridge events" },
     { "probe", "probe <addr>", "probe one I2C address" },
     { "recover", "recover", "nine clocks and STOP on the I2C bus" },
     { "health", "health [clear]", "bus health: transactions, losses, flags" },
@@ -989,6 +1081,14 @@ static void handle_line(char *line)
         cmd_select(arg);
         return;
     }
+    if (strcmp(cmd, "rtcset") == 0) {
+        cmd_rtcset(arg);
+        return;
+    }
+    if (strcmp(cmd, "log") == 0) {
+        cmd_log(arg);
+        return;
+    }
     if (strcmp(cmd, "probe") == 0) {
         cmd_probe(arg);
         return;
@@ -1145,6 +1245,64 @@ static void handle_line(char *line)
     }
 }
 
+static void startup_time_sync(void)
+{
+    char line[32];
+    int len = 0;
+    bool done = false;
+    absolute_time_t deadline = make_timeout_time_ms(3000);
+
+    printf("TIME?\n");
+    while (!done && (absolute_time_diff_us(get_absolute_time(), deadline) > 0)) {
+        int c = getchar_timeout_us(100000);
+
+        if (c < 0) {
+            continue;
+        }
+        if (c == '\r') {
+            continue;
+        }
+        if (c == '\n') {
+            done = true;
+            break;
+        }
+        if (len < (int)sizeof(line) - 1) {
+            line[len++] = (char)c;
+        }
+    }
+    line[len] = '\0';
+    if (!done || (line[0] != 'T')) {
+        printf("time sync skipped\n");
+        return;
+    } else {
+        char *end = NULL;
+        unsigned long epoch = strtoul(line + 1, &end, 10);
+        uint8_t data[4];
+        uint8_t status = 0u;
+
+        if ((end == line + 1) || (*end != '\0') ||
+            (epoch < 946684800ul) || (epoch > 4102444799ul)) {
+            printf("time sync invalid\n");
+            return;
+        }
+        data[0] = (uint8_t)epoch;
+        data[1] = (uint8_t)(epoch >> 8);
+        data[2] = (uint8_t)(epoch >> 16);
+        data[3] = (uint8_t)(epoch >> 24);
+        if (bus_write_reg(REG_RTC_UNIX, data, sizeof(data)) !=
+            (int)sizeof(data)) {
+            printf("time sync write failed\n");
+            return;
+        }
+        sleep_ms(5u);
+        if (bus_read_reg(REG_RTC_STATUS, &status, 1u) != 1) {
+            printf("time sync status failed\n");
+            return;
+        }
+        printf("time set %lu status 0x%02X\n", epoch, status);
+    }
+}
+
 int main(void)
 {
     stdio_init_all();
@@ -1164,6 +1322,7 @@ int main(void)
     printf("SDA GP4, SCL GP5, target 0x%02X, external 2.2k pull-ups\n\n",
            BRIDGE_ADDR);
 
+    startup_time_sync();
     if (!bus_probe(BRIDGE_ADDR)) {
         printf("TARGET ABSENT: no ACK at 0x%02X\n", BRIDGE_ADDR);
         printf("RESULT: FAIL (no target)\n");

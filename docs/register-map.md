@@ -10,7 +10,7 @@ Canonical description of the I2C slave register file exposed by
 | Address | Size | Name | Meaning |
 |---------|------|------|---------|
 | `0x00` | 1 | `REG_MAGIC` | `0x5A` — sanity byte the master should check first |
-| `0x01` | 1 | `REG_VERSION` | Register-map version, `0x06` |
+| `0x01` | 1 | `REG_VERSION` | Register-map version, `0x07` |
 | `0x02` | 1 | `REG_FLAGS` | Status flags (see below) |
 | `0x03` | 1 | `REG_DEVICES` | Total devices found by search (may exceed 16) |
 | `0x04` | 1 | `REG_DS18B20` | DS18B20 count (may exceed 16) |
@@ -30,8 +30,12 @@ Canonical description of the I2C slave register file exposed by
 | `0x4C..0x4D` | 2 | `REG_DIAG_START/BUS` | STARTF/BUSERR observed while a software frame was open, once per frame |
 | `0x4E..0x4F` | 2 | `REG_DIAG_EARLY_NACK*` | ACKFAIL after byte 128 but before the last map byte: event count and last `tx_index` |
 | `0x50..0x52` | 3 | `REG_DIAG_ABORT/NACK_POS` | Hardware-abort count/position and last ACKFAIL after byte 16 but before byte 255 |
-| `0x53..0x5F` | 13 | — | Reserved, reads `0x00`, covered by map CRC |
-| `0x60` | 1 | `REG_CMD` | Command: `1` = rescan, `2` = reread DS2431, `3` = clear counters, `4` = pause, `5` = resume (writable) |
+| `0x53..0x56` | 4 | `REG_RTC_UNIX` | UTC seconds, little-endian; writable |
+| `0x57` | 1 | `REG_RTC_STATUS` | RTC state/source flags |
+| `0x58` | 1 | `REG_LOG_OFFSET` | Byte offset into the 256-byte event-log blob; writable |
+| `0x59..0x5B` | 3 | `REG_LOG_DATA` | Three-byte event-log read window |
+| `0x5C..0x5F` | 4 | — | Reserved, reads `0x00`, covered by map CRC |
+| `0x60` | 1 | `REG_CMD` | `1` rescan, `2` reread DS2431, `3` clear counters, `4` pause, `5` resume, `8` clear event log (writable) |
 | `0x61` | 1 | `REG_SELECTED` | Low nibble selects the sensor whose scratchpad is exposed; latched at STOP (writable) |
 | `0x62` | 1 | `REG_FAULT` | One-shot fault injection, see below (writable) |
 | `0x63` | 2 | `REG_MAP_CRC` | CRC-16/CCITT over the snapshot, little-endian |
@@ -61,6 +65,24 @@ Canonical description of the I2C slave register file exposed by
 | 4 | `0x10` | `FLAG_EEPROM_OK` | DS2431 read succeeded |
 | 5 | `0x20` | `FLAG_TEMP_ERROR` | At least one temperature error this cycle |
 | 6 | `0x40` | `FLAG_BUS_PARASITE` | Read Power Supply found at least one parasite-powered DS18B20 |
+
+## RTC (`0x53..0x57`)
+
+The bridge uses ERTC with `HEXT/32`, `DIVA=124` and `DIVB=1999`, giving one
+calendar tick per second from the 8 MHz crystal. Write a Unix timestamp in
+2000..2099 to `REG_RTC_UNIX`; the four bytes are staged and applied at STOP.
+The set state and calendar survive WDT/software reset in the ERTC backup domain.
+
+| Bit | Mask | Meaning |
+|-----|------|---------|
+| 0 | `0x01` | Time was set over I2C |
+| 1 | `0x02` | ERTC calendar is valid |
+| 2 | `0x04` | HEXT is stable |
+| 3 | `0x08` | HEXT/calendar unavailable; time is extrapolated from the last sync |
+| 7 | `0x80` | Last time write failed validation or hardware access |
+
+When time is unset, event timestamps use seconds since boot. See
+`docs/event-log.md` for the journal format.
 
 ## Invalid-slot markers
 
@@ -142,6 +164,7 @@ prevents an untrusted I2C master from arming production fault injection.
 | 7 | run 64 1-Wire bit slots during the frame (64 x 165 us = 10.56 ms) |
 | 8 | stall the CPU at byte 64 of the frame for `(REG_SELECTED & 0x0F) * 20` us, minimum 20 us, maximum 300 us |
 | 9 | cycle `I2CEN` during an active read and abort the frame |
+| 10 | force a manager stall to test watchdog recovery |
 
 Codes 4 and 5 give a digital ground truth for the health metric. Code 8 is a
 latency injection. With clock stretching enabled a 200 us stall did not corrupt
@@ -167,6 +190,7 @@ computing the same CRC:
 | `0x4C..0x4D` | live STARTF/BUSERR diagnostics |
 | `0x4E..0x4F` | live early-NACK diagnostics |
 | `0x50..0x52` | live hardware-abort and ACKFAIL-position diagnostics |
+| `0x53..0x5B` | live RTC and event-log window |
 | `0x60..0x6F` | command latch, selection, fault, the CRC itself and the live diagnostics |
 | `0x79..0x7F` | worst-step and EEPROM timing counters, live |
 
@@ -176,13 +200,14 @@ guarantees the CRC matches.
 
 ## Writable registers
 
-Only `REG_SPEED` (`0x0F`), `REG_CMD` (`0x60`), `REG_SELECTED` (`0x61`) and
-`REG_FAULT` (`0x62`) accept writes. `REG_SPEED`, `REG_CMD` and
-`REG_SELECTED` are latched at STOP and dispatched from the main loop at the
-next idle point, not synchronously between STOP and the next address. If a new
-address arrives first, the previous transaction's pending dispatch is dropped.
-An aborted transfer (BUSERR/ARLOST/OUF) also discards it. `REG_FAULT` requires
-the unlock handshake described above.
+Only `REG_SPEED` (`0x0F`), `REG_RTC_UNIX` (`0x53..0x56`),
+`REG_LOG_OFFSET` (`0x58`), `REG_CMD` (`0x60`), `REG_SELECTED` (`0x61`) and
+`REG_FAULT` (`0x62`) accept writes. `REG_SPEED`, `REG_RTC_UNIX`, `REG_CMD` and
+`REG_SELECTED` are staged and dispatched from the main loop at the next idle
+point, not synchronously between STOP and the next address. If a new address
+arrives first, the previous transaction's pending dispatch is dropped. An
+aborted transfer (BUSERR/ARLOST/OUF) also discards it. `REG_FAULT` requires the
+unlock handshake described above.
 
 The health block is read-only. Its values are injected when a byte is
 handed to the master, because `publish()` rebuilds `g_regs` from scratch on
@@ -194,14 +219,14 @@ advances, so a block write cannot modify the read-only snapshot.
 `REG_SELECTED` keeps the low nibble only. A selection at or beyond the
 DS18B20 count publishes `0xFF` in all nine scratchpad bytes instead of a
 stale scratchpad.
-`REG_CMD` is queued: if the manager is busy, the command runs when the
+`REG_CMD` is queued: if the manager is busy, commands `1`..`5` run when the
 current cycle reaches its idle state, and a later command overwrites a
-still-pending one. Only `1`..`5` are acted on (`4` pauses, `5` resumes); any
-other value is ignored. A command byte corrupted in flight is **not detectable** because
-`REG_CMD` is excluded from the map CRC, but the blast radius is bounded:
-unknown commands do nothing, `REG_SPEED` accepts only `0`/`1`, and
-`REG_SELECTED` masks to the low nibble and falls back to the invalid
-scratchpad marker when out of range (T55).
+still-pending one (`4` pauses, `5` resumes). Command `8` clears the event log at
+the next idle dispatch. Other values are ignored. A command byte corrupted in
+flight is **not detectable** because `REG_CMD` is excluded from the map CRC, but
+the blast radius is bounded: unknown commands do nothing, `REG_SPEED` accepts
+only `0`/`1`, and `REG_SELECTED` masks to the low nibble and falls back to the
+invalid scratchpad marker when out of range (T55).
 
 ## Source of truth
 

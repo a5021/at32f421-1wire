@@ -13,6 +13,8 @@ int main(void)
     TF_RUN(test_state_run);
     TF_RUN(test_headers_run);
     TF_RUN(test_i2c_slave_run);
+    TF_RUN(test_rtc_run);
+    TF_RUN(test_event_log_run);
     TF_RUN(test_manager_run);
     return tf_summary();
 }

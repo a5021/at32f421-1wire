@@ -1,10 +1,12 @@
 #include <stdint.h>
 
+#include "event_log.h"
 #include "i2c_hw.h"
 #include "i2c_latch.h"
 #include "i2c_slave.h"
 #include "manager.h"
 #include "ow_hal.h"
+#include "rtc.h"
 
 #define STS1_STARTF             0x00000001u
 #define STS1_ADDR7F             0x00000002u
@@ -63,6 +65,12 @@ static uint8_t  dispatch_cmd;
 static uint8_t  dispatch_select;
 static bool     dispatch_cmd_pending;
 static bool     dispatch_select_pending;
+static uint32_t dispatch_rtc_value;
+static bool     dispatch_rtc_pending;
+static bool     rtc_write_active;
+static uint8_t  rtc_write_count;
+static uint32_t rtc_write_value;
+static uint8_t  log_offset;
 static i2c_select_latch_t selected_latch;
 
 /* One-shot fault injection, armed through REG_FAULT. Used by the tester to
@@ -113,6 +121,15 @@ static uint8_t diag_ouf_ptr;
 static uint8_t sat_inc(uint8_t value)
 {
     return (value == 0xFFu) ? value : (uint8_t)(value + 1u);
+}
+
+static uint8_t rtc_byte(uint32_t addr)
+{
+    rtc_time_t now;
+    uint32_t shift = (addr - REG_RTC_UNIX) * 8u;
+
+    rtc_snapshot(&now);
+    return (uint8_t)(now.unix_seconds >> shift);
 }
 
 /* Values that live outside the published snapshot: publish() memsets g_regs
@@ -197,6 +214,17 @@ static uint8_t reg_byte(uint32_t addr)
         return diag_hw_abort_pos;
     case REG_DIAG_NACK_POS:
         return diag_nack_pos;
+    case REG_RTC_UNIX + 0u:
+    case REG_RTC_UNIX + 1u:
+    case REG_RTC_UNIX + 2u:
+    case REG_RTC_UNIX + 3u:
+        return rtc_byte(addr);
+    case REG_RTC_STATUS:
+        return rtc_status();
+    case REG_LOG_DATA + 0u:
+    case REG_LOG_DATA + 1u:
+    case REG_LOG_DATA + 2u:
+        return event_log_byte((uint16_t)(log_offset + (addr - REG_LOG_DATA)));
     case REG_MAX_STEP: {
         uint32_t us = max_cycles / cycles_per_us;
 
@@ -302,6 +330,9 @@ static void fault_apply(uint8_t code)
     case FAULT_ABORT:
         fault_pending = code;
         break;
+    case FAULT_MGR_STALL:
+        manager_force_stall();
+        break;
     default:
         break;
     }
@@ -405,6 +436,13 @@ static void i2c_stop_done(void)
     if (i2c_select_latch_commit(&selected_latch, &dispatch_select)) {
         dispatch_select_pending = true;
     }
+    if (rtc_write_active && (rtc_write_count == 4u)) {
+        dispatch_rtc_value = rtc_write_value;
+        dispatch_rtc_pending = true;
+    }
+    rtc_write_active = false;
+    rtc_write_count = 0u;
+    rtc_write_value = 0u;
 }
 
 void i2c_slave_dispatch_pending(void)
@@ -437,6 +475,10 @@ void i2c_slave_dispatch_pending(void)
         dispatch_select_pending = false;
         manager_select(dispatch_select);
     }
+    if (dispatch_rtc_pending) {
+        dispatch_rtc_pending = false;
+        (void)rtc_set_time(dispatch_rtc_value);
+    }
 }
 
 static void i2c_abort_frame(void)
@@ -454,6 +496,10 @@ static void i2c_abort_frame(void)
     pending_cmd = 0u;
     dispatch_cmd_pending = false;
     dispatch_select_pending = false;
+    dispatch_rtc_pending = false;
+    rtc_write_active = false;
+    rtc_write_count = 0u;
+    rtc_write_value = 0u;
     pending_speed = -1;
     speed_apply_pending = false;
     i2c_select_latch_abort(&selected_latch);
@@ -493,6 +539,8 @@ static void i2c_poll_frame(void)
         }
         g_i2c_err_ouf++;
         g_health |= HEALTH_OUF;
+        event_log_add(EVENT_I2C_FAULT, manager_state_reg(), EVENT_REASON_OUF,
+                      0u, manager_cycle());
         i2c_hw_clear_flags(STS1_OUF);
         i2c_abort_frame();
         return;
@@ -544,6 +592,12 @@ static void i2c_poll_frame(void)
                 g_i2c_err_arl++;
                 g_health |= HEALTH_ARLOST;
             }
+            if ((stale & (STS1_BUSERR | STS1_ARLOST)) != 0u) {
+                event_log_add(EVENT_I2C_FAULT, manager_state_reg(),
+                              (stale & STS1_BUSERR) ? EVENT_REASON_BUSERR
+                                                     : EVENT_REASON_ARLOST,
+                              0u, manager_cycle());
+            }
             if (stale != 0u) {
                 i2c_hw_clear_flags(stale);
             }
@@ -564,6 +618,10 @@ static void i2c_poll_frame(void)
          * and selections belong to the previous transaction and are dropped. */
         dispatch_cmd_pending = false;
         dispatch_select_pending = false;
+        dispatch_rtc_pending = false;
+        rtc_write_active = false;
+        rtc_write_count = 0u;
+        rtc_write_value = 0u;
         i2c_select_latch_abort(&selected_latch);
         if ((sts2 & STS2_DIRF) != 0u) {
             tx_mode = 1;
@@ -602,6 +660,10 @@ static void i2c_poll_frame(void)
             g_i2c_err_arl++;
             g_health |= HEALTH_ARLOST;
         }
+        event_log_add(EVENT_I2C_FAULT, manager_state_reg(),
+                      (sts1 & STS1_BUSERR) ? EVENT_REASON_BUSERR
+                                           : EVENT_REASON_ARLOST,
+                      0u, manager_cycle());
         i2c_hw_clear_flags(sts1 & (STS1_BUSERR | STS1_ARLOST));
         i2c_abort_frame();
         return;
@@ -637,9 +699,23 @@ static void i2c_poll_frame(void)
             reg_ptr = value;
             first_byte = 0;
         } else {
-            /* Only REG_SPEED and REG_CMD are writable. Everything else is a
-             * read-only snapshot; the pointer still advances on block writes. */
-            if (reg_ptr == REG_SPEED) {
+            /* Snapshot bytes are read-only. Control bytes are latched or
+             * staged here; the pointer still advances on block writes. */
+            if ((reg_ptr >= REG_RTC_UNIX) && (reg_ptr <= REG_RTC_UNIX + 3u)) {
+                if (reg_ptr == REG_RTC_UNIX) {
+                    rtc_write_active = true;
+                    rtc_write_count = 0u;
+                    rtc_write_value = 0u;
+                }
+                if (rtc_write_active) {
+                    uint32_t shift = (reg_ptr - REG_RTC_UNIX) * 8u;
+
+                    rtc_write_value |= (uint32_t)value << shift;
+                    rtc_write_count++;
+                }
+            } else if (reg_ptr == REG_LOG_OFFSET) {
+                log_offset = value;
+            } else if (reg_ptr == REG_SPEED) {
                 if (value <= 1u) {
                     g_regs[REG_SPEED] = value;
                     pending_speed = (int)value;
@@ -782,6 +858,10 @@ void i2c_slave_recover(uint32_t now_ms)
     pending_cmd = 0u;
     dispatch_cmd_pending = false;
     dispatch_select_pending = false;
+    dispatch_rtc_pending = false;
+    rtc_write_active = false;
+    rtc_write_count = 0u;
+    rtc_write_value = 0u;
     pending_speed = -1;
     speed_apply_pending = false;
     i2c_select_latch_abort(&selected_latch);
@@ -837,8 +917,14 @@ void i2c_slave_init(uint32_t reset_cause)
     pending_cmd = 0u;
     dispatch_cmd = 0u;
     dispatch_select = 0u;
+    dispatch_rtc_value = 0u;
     dispatch_cmd_pending = false;
     dispatch_select_pending = false;
+    dispatch_rtc_pending = false;
+    rtc_write_active = false;
+    rtc_write_count = 0u;
+    rtc_write_value = 0u;
+    log_offset = 0u;
     pending_speed = -1;
     speed_apply_pending = false;
     i2c_select_latch_abort(&selected_latch);

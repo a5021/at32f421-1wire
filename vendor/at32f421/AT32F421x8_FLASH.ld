@@ -130,6 +130,16 @@ SECTIONS
     __bss_end__ = _ebss;
   } >RAM
 
+  /* Persistent across system reset; startup zeroes .bss only. */
+  .noinit :
+  {
+    . = ALIGN(4);
+    _snoinit = .;
+    *(.noinit*)
+    . = ALIGN(4);
+    _enoinit = .;
+  } >RAM
+
   /* User_heap_stack section, used to check that there is enough RAM left */
   ._user_heap_stack :
   {

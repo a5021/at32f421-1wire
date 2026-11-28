@@ -26,7 +26,8 @@ typedef enum {
     MOCK_EV_READ,
     MOCK_EV_READ_PAIR,
     MOCK_EV_WAIT,
-    MOCK_EV_STRONG
+    MOCK_EV_STRONG,
+    MOCK_EV_CANCEL
 } mock_ev_kind_t;
 
 typedef struct {

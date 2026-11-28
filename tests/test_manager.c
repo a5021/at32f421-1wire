@@ -1,4 +1,5 @@
 #include "test.h"
+#include "event_log.h"
 #include "ow_hal_mock.h"
 #include "manager.h"
 #include "onewire.h"
@@ -150,4 +151,30 @@ void test_manager_run(void)
     mock_set_busy_ticks(0);
     TF_CHECK(pump_until_state(MGR_WAIT));
     TF_CHECK(!(manager_map()[REG_FLAGS] & FLAG_BUS_PARASITE));
+
+    /* A stalled conversion is logged and softly recovered after 2 s. */
+    mock_reset();
+    (void)mock_add(MOCK_DS18B20, rom);
+    manager_init();
+    event_log_clear();
+    manager_force_stall();
+    TF_CHECK(mock_busy());
+    TF_CHECK(!manager_watchdog_poll(0u));
+    TF_CHECK(!manager_watchdog_poll(1999u));
+    TF_CHECK_EQ(MGR_CONVERT, manager_state_reg() & 0x0Fu);
+    TF_CHECK(!manager_watchdog_poll(2000u));
+    TF_CHECK_EQ(MGR_SEARCH, manager_state_reg() & 0x0Fu);
+    TF_CHECK(!mock_busy());
+    TF_CHECK_EQ(2u, event_log_count());
+    TF_CHECK_EQ(1u, event_log_reset_count());
+
+    /* Repeated stalls request a system reset on the third attempt. */
+    manager_force_stall();
+    TF_CHECK(!manager_watchdog_poll(4000u));
+    TF_CHECK(!manager_watchdog_poll(6000u));
+    TF_CHECK_EQ(2u, event_log_reset_count());
+    manager_force_stall();
+    TF_CHECK(!manager_watchdog_poll(8000u));
+    TF_CHECK(manager_watchdog_poll(10000u));
+    TF_CHECK_EQ(3u, event_log_reset_count());
 }

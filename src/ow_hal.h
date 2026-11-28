@@ -21,6 +21,7 @@ extern "C" {
  */
 
 void     ow_hal_init(void);
+void     ow_hal_cancel(void);
 
 /* Non-zero while a hardware pass is running (software flag). */
 bool     ow_hal_busy(void);

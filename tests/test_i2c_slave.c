@@ -4,6 +4,8 @@
 #include "i2c_slave.h"
 #include "manager.h"
 #include "ow_hal_mock.h"
+#include "rtc.h"
+#include "rtc_hw_mock.h"
 
 #define STS1_ADDRF      0x00000002u
 #define STS1_STOPF      0x00000010u
@@ -408,6 +410,32 @@ static void test_recovery_policy(void)
     TF_CHECK((i2c_slave_reg_byte(REG_HEALTH) & HEALTH_RECOVERY_FAILED) != 0u);
 }
 
+static void test_rtc_dispatch(void)
+{
+    static const uint32_t epoch = 1700000000u;
+
+    reset_all();
+    rtc_hw_mock_reset();
+    rtc_init();
+    start_write();
+    i2c_hw_mock_set_dt(REG_RTC_UNIX);
+    i2c_hw_mock_set_status(STS1_RDBF, 0u, 0x00000003u);
+    i2c_slave_poll();
+    for (uint32_t i = 0u; i < 4u; i++) {
+        i2c_hw_mock_set_dt((uint8_t)(epoch >> (8u * i)));
+        i2c_hw_mock_set_status(STS1_RDBF, 0u, 0x00000003u);
+        i2c_slave_poll();
+    }
+    stop_frame();
+    TF_CHECK_EQ(0u, rtc_status());
+    i2c_slave_dispatch_pending();
+    TF_CHECK((rtc_status() & RTC_STATUS_SET) != 0u);
+    TF_CHECK_EQ((uint8_t)epoch, i2c_slave_reg_byte(REG_RTC_UNIX));
+    TF_CHECK_EQ((uint8_t)(epoch >> 8), i2c_slave_reg_byte(REG_RTC_UNIX + 1u));
+    TF_CHECK_EQ((uint8_t)(epoch >> 16), i2c_slave_reg_byte(REG_RTC_UNIX + 2u));
+    TF_CHECK_EQ((uint8_t)(epoch >> 24), i2c_slave_reg_byte(REG_RTC_UNIX + 3u));
+}
+
 static void test_reset_cause(void)
 {
     reset_all();
@@ -463,6 +491,7 @@ void test_i2c_slave_run(void)
     test_fault_commit();
     test_fault_abort();
     test_recovery_policy();
+    test_rtc_dispatch();
     test_reset_cause();
     test_frame_timeout_and_stats();
 }

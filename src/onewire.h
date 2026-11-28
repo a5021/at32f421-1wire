@@ -16,7 +16,8 @@ typedef enum {
     OW_CRC_ERROR,
     OW_PARAM,
     OW_BUS_ERROR,
-    OW_END
+    OW_END,
+    OW_TIMEOUT
 } ow_status_t;
 
 /*

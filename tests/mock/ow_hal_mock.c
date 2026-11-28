@@ -587,6 +587,14 @@ void ow_hal_init(void)
     mock_reset();
 }
 
+void ow_hal_cancel(void)
+{
+    g_active = false;
+    g_strong = false;
+    g_busy_left = 0;
+    log_ev(MOCK_EV_CANCEL, 0u, 0u);
+}
+
 bool ow_hal_busy(void)
 {
     return g_active;

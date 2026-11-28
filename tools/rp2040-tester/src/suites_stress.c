@@ -81,6 +81,7 @@ static bool map_volatile_index(int i)
            ((i >= (int)REG_DIAG_START) && (i <= (int)REG_DIAG_BUS)) ||
            ((i >= (int)REG_DIAG_EARLY_NACK) && (i <= (int)REG_DIAG_EARLY_NACK_POS)) ||
            ((i >= (int)REG_DIAG_ABORT) && (i <= (int)REG_DIAG_NACK_POS)) ||
+           ((i >= (int)REG_RTC_UNIX) && (i <= (int)REG_LOG_DATA + 2)) ||
         ((i >= (int)REG_MAX_STEP) && (i <= (int)REG_EEP_POLL));
 }
 

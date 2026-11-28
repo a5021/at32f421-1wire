@@ -87,6 +87,12 @@ void ow_hal_init(void)
     ow_active = false;
 }
 
+void ow_hal_cancel(void)
+{
+    ow_hal_strong_pullup(false);
+    ow_hal_init();
+}
+
 bool ow_hal_busy(void)
 {
     return ow_active;

@@ -51,7 +51,7 @@ if ($Tester) {
     }
     if (-not $rp) { throw "RPI-RP2 volume not found" }
     Copy-Item $uf2 (Join-Path $rp "i2c_tester.uf2") -Force
-    Start-Sleep -Seconds 9
+    Start-Sleep -Seconds 2
 }
 
 if ($Flash) {
@@ -67,7 +67,24 @@ if ($Flash) {
 $p = New-Object System.IO.Ports.SerialPort $Port,115200,None,8,one
 $p.DtrEnable = $true
 $p.Open()
-Start-Sleep -Seconds 2
+$startup = New-Object System.Text.StringBuilder
+$timeSent = $false
+$deadline = (Get-Date).AddSeconds(6)
+while ((Get-Date) -lt $deadline) {
+    Start-Sleep -Milliseconds 100
+    try { $c = $p.ReadExisting() } catch { break }
+    if (-not $c) { continue }
+    [void]$startup.Append($c)
+    $text = $startup.ToString()
+    if ((-not $timeSent) -and ($text -match "TIME\?")) {
+        $epoch = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+        $p.WriteLine("T$epoch")
+        $timeSent = $true
+    }
+    if ($text -match "time set |time sync skipped|time sync invalid|time sync write failed") {
+        break
+    }
+}
 
 # Abort the boot suite and wait for the prompt.
 $p.Write([char]3); Start-Sleep -Seconds 1
@@ -76,7 +93,9 @@ $p.ReadExisting() | Out-Null
 $deadline = (Get-Date).AddSeconds(20)
 while ((Get-Date) -lt $deadline) {
     Start-Sleep -Milliseconds 200
-    if ($p.ReadExisting() -match "ready: \? for commands") { break }
+    $c = $p.ReadExisting()
+    [void]$startup.Append($c)
+    if ($c -match "ready: \? for commands") { break }
 }
 $p.Write([char]3); Start-Sleep -Milliseconds 300
 $p.ReadExisting() | Out-Null
@@ -90,6 +109,7 @@ if ($Speed -gt 0) {
 $p.WriteLine($Cmd)
 $end = (Get-Date).AddSeconds($WaitSec)
 $buf = New-Object System.Text.StringBuilder
+[void]$buf.Append($startup.ToString())
 $sweepLines = 0
 while ((Get-Date) -lt $end) {
     Start-Sleep -Milliseconds 300

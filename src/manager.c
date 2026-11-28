@@ -9,6 +9,7 @@
 #endif
 
 #include "manager.h"
+#include "event_log.h"
 #include "onewire.h"
 #include "ds18b20.h"
 #include "ds2431.h"
@@ -56,6 +57,18 @@ static uint32_t cycle;
 static uint8_t  pub_seq;
 static uint32_t wait_cycles;        /* MGR_WAIT passes since the last search */
 static uint8_t  rescan_auto;        /* this search was periodic, keep readings */
+
+#define MGR_STALL_MS             2000u
+#define MGR_STALL_RESET_WINDOW   60000u
+#define MGR_STALL_MAX_RESETS     3u
+
+static bool     wd_init;
+static uint32_t wd_state;
+static uint16_t wd_cycle;
+static uint32_t wd_progress_ms;
+static uint32_t wd_last_reset_ms;
+static uint8_t  wd_reset_count;
+static bool     wd_stalled;
 
 /* A bridge that only searches at boot never notices a sensor that is plugged
  * in later.  Search again on a slow cadence, and keep searching while no
@@ -108,12 +121,21 @@ void manager_command(uint8_t cmd)
         paused = 0u;
         return;
     }
+    if (cmd == CMD_CLEAR_LOG) {
+        event_log_clear();
+        return;
+    }
     g_cmd = cmd;
 }
 
 uint8_t manager_state_reg(void)
 {
     return (uint8_t)(manager_state | (paused ? 0x80u : 0u));
+}
+
+uint16_t manager_cycle(void)
+{
+    return (uint16_t)cycle;
 }
 
 /* Test helper: force the manager state (tests only). */
@@ -151,6 +173,13 @@ void manager_init(void)
     bus_parasite = true;
     roms_dirty = 1;
     g_cmd = 0u;                 /* a latched command belongs to no session */
+    wd_init = false;
+    wd_state = manager_state;
+    wd_cycle = 0u;
+    wd_progress_ms = 0u;
+    wd_last_reset_ms = 0u;
+    wd_reset_count = event_log_reset_count();
+    wd_stalled = false;
 }
 
 static void clear_results(void)
@@ -207,6 +236,7 @@ static bool crc_skip(uint32_t i)
            ((i >= REG_DIAG_START) && (i <= REG_DIAG_BUS)) ||
            ((i >= REG_DIAG_EARLY_NACK) && (i <= REG_DIAG_EARLY_NACK_POS)) ||
            ((i >= REG_DIAG_ABORT) && (i <= REG_DIAG_NACK_POS)) ||
+           ((i >= REG_RTC_UNIX) && (i <= REG_LOG_DATA + 2u)) ||
            ((i >= REG_MAX_STEP) && (i <= REG_EEP_POLL));
 }
 
@@ -723,6 +753,106 @@ void manager_poll(void)
         manager_state = MGR_SEARCH;
         break;
     }
+}
+
+static void manager_stall_recover(void)
+{
+    ow_hal_cancel();
+    ds18b20_init(&sensor, bus_parasite);
+    ds2431_init(&eeprom);
+    manager_state = MGR_SEARCH;
+    search_started = 0u;
+    search_done = 0u;
+    power_started = 0u;
+    convert_started = 0u;
+    read_started = 0u;
+    read_dev = 0u;
+    read_sensor = 0u;
+    eeprom_started = 0u;
+    rescan_auto = 1u;
+    roms_dirty = 1u;
+    g_cmd = 0u;
+    pause_requested = 0u;
+    paused = 0u;
+    last_error = OW_TIMEOUT;
+    err_count++;
+    map_live[REG_FLAGS] |= FLAG_BUSY | FLAG_TEMP_ERROR;
+}
+
+void manager_force_stall(void)
+{
+    if (ow_hal_busy()) {
+        return;
+    }
+    ow_hal_wait(10000000u);
+    manager_state = MGR_CONVERT;
+    convert_started = 1u;
+    map_live[REG_FLAGS] |= FLAG_BUSY;
+    wd_init = false;
+}
+
+bool manager_watchdog_poll(uint32_t now_ms)
+{
+    uint16_t cycle_now = (uint16_t)cycle;
+
+    if (!wd_init) {
+        wd_init = true;
+        wd_state = manager_state;
+        wd_cycle = cycle_now;
+        wd_progress_ms = now_ms;
+        wd_stalled = false;
+        return false;
+    }
+    if (paused != 0u) {
+        wd_progress_ms = now_ms;
+        return false;
+    }
+    if ((manager_state != wd_state) || (cycle_now != wd_cycle)) {
+        if ((cycle_now != wd_cycle) && (wd_reset_count != 0u)) {
+            wd_reset_count = 0u;
+            event_log_set_reset_count(0u);
+        }
+        wd_state = manager_state;
+        wd_cycle = cycle_now;
+        wd_progress_ms = now_ms;
+        wd_stalled = false;
+        return false;
+    }
+    if (manager_state == MGR_WAIT) {
+        wd_progress_ms = now_ms;
+        return false;
+    }
+    if ((uint32_t)(now_ms - wd_progress_ms) < MGR_STALL_MS) {
+        return false;
+    }
+
+    if (!wd_stalled) {
+        event_log_add(EVENT_MGR_STALL, (uint8_t)manager_state,
+                      EVENT_REASON_TIMEOUT, 0u, cycle_now);
+        wd_stalled = true;
+    }
+    if ((wd_last_reset_ms != 0u) &&
+        ((uint32_t)(now_ms - wd_last_reset_ms) < MGR_STALL_RESET_WINDOW)) {
+        wd_reset_count++;
+    } else {
+        wd_reset_count = 1u;
+    }
+    wd_last_reset_ms = now_ms;
+    event_log_set_reset_count(wd_reset_count);
+    event_log_add(EVENT_MGR_RECOVER, (uint8_t)manager_state,
+                  EVENT_REASON_TIMEOUT, 0u, cycle_now);
+
+    if (wd_reset_count >= MGR_STALL_MAX_RESETS) {
+        event_log_add(EVENT_SYSTEM_RESET, (uint8_t)manager_state,
+                      EVENT_REASON_REPEAT, HEALTH_SW_RESET, cycle_now);
+        return true;
+    }
+    manager_stall_recover();
+    wd_state = manager_state;
+    wd_cycle = (uint16_t)cycle;
+    wd_progress_ms = now_ms;
+    wd_stalled = false;
+    return false;
 }
 
 

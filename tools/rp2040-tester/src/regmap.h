@@ -14,6 +14,7 @@
 #define CMD_PAUSE               4u
 #define CMD_RESUME              5u
 #define CMD_STALL_RESET         7u
+#define CMD_CLEAR_LOG           8u
 
 #define BRIDGE_VERSION          BRIDGE_MAP_VERSION
 
@@ -29,6 +30,7 @@
 #define ST_PARAM                4u
 #define ST_BUS_ERROR            5u
 #define ST_END                  6u
+#define ST_TIMEOUT              7u
 #define ST_INVALID              0xFFu
 
 #define INVALID_TEMP            0x8000

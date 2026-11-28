@@ -13,7 +13,7 @@ extern "C" {
  */
 #define REG_MAGIC               0x00u
 #define REG_VERSION             0x01u
-#define BRIDGE_MAP_VERSION      0x06u
+#define BRIDGE_MAP_VERSION      0x07u
 #define REG_FLAGS               0x02u
 #define REG_DEVICES             0x03u
 #define REG_DS18B20             0x04u
@@ -51,7 +51,11 @@ extern "C" {
 #define REG_DIAG_EARLY_NACK_POS 0x4Fu   /* tx_index of the last early NACK */
 #define REG_DIAG_ABORT          0x50u   /* hardware frame aborts */
 #define REG_DIAG_ABORT_POS      0x51u   /* tx_index of the last hardware abort */
-#define REG_DIAG_NACK_POS       0x52u   /* tx_index of the last ACKFAIL */
+#define REG_DIAG_NACK_POS       0x52u   /* tx_index of the last early NACK */
+#define REG_RTC_UNIX            0x53u   /* 0x53..0x56, UTC seconds, writable */
+#define REG_RTC_STATUS          0x57u
+#define REG_LOG_OFFSET          0x58u   /* writable byte offset into event log */
+#define REG_LOG_DATA            0x59u   /* 0x59..0x5B, three-byte log window */
 #define REG_MAX_STEP            0x79u   /* worst manager_poll, us, 16-bit LE */
 #define REG_MAX_STEP_H          0x7Au
 #define REG_MAX_STATE           0x7Bu   /* manager state of that call */
@@ -91,8 +95,11 @@ extern "C" {
 #define FAULT_EDGES             7u      /* 1-Wire burst during the transfer */
 #define FAULT_STALL             8u      /* CPU stall in the middle of a read */
 #define FAULT_ABORT             9u      /* cycle I2CEN during an active read */
+#define FAULT_MGR_STALL         10u     /* force a manager watchdog stall */
 #define FAULT_UNLOCK_KEY        0xA5u
 #define FAULT_UNLOCK_WINDOW_US  10000u
+
+#define CMD_CLEAR_LOG           8u
 
 #define DEV_MAX                 16u
 _Static_assert(REG_ROMS + 8u * DEV_MAX <= 256u, "ROM map overflows the register file");
@@ -117,12 +124,15 @@ void manager_init(void);
 /* Advance the 1-Wire manager state machine.  Call from the superloop
  * together with i2c_poll(). */
 void manager_poll(void);
+bool manager_watchdog_poll(uint32_t now_ms);
+void manager_force_stall(void);
 
 /* Called by the I2C bridge when a command is latched at STOP. */
 void manager_command(uint8_t cmd);
 
 /* Manager state, injected into REG_MGR at read time (diagnostics). */
 uint8_t manager_state_reg(void);
+uint16_t manager_cycle(void);
 
 /* Publish-window diagnostics. */
 bool manager_publish_busy(void);

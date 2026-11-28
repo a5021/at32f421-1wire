@@ -2,10 +2,12 @@
 
 #include "at32f421.h"
 #include "clock.h"
+#include "event_log.h"
 #include "i2c_hw.h"
 #include "i2c_slave.h"
 #include "manager.h"
 #include "ow_hal.h"
+#include "rtc.h"
 
 #define WDT_CMD_UNLOCK         0x00005555u
 #define WDT_CMD_ENABLE         0x0000CCCCu
@@ -18,6 +20,7 @@
 #define WDT_STS                (*(volatile uint32_t *)(WDT_BASE + 0x0Cu))
 
 static uint32_t g_ms;
+static uint32_t last_rtc_poll_ms;
 
 static void timebase_init(void)
 {
@@ -96,6 +99,8 @@ int main(void)
     uint32_t reset_cause = i2c_hw_reset_cause();
 
     clock_config();
+    rtc_init();
+    event_log_init(reset_cause);
     timebase_init();
     calibrate_cycles();
     ow_hal_init();
@@ -110,6 +115,10 @@ int main(void)
 
     for (;;) {
         timebase_poll();
+        if ((uint32_t)(g_ms - last_rtc_poll_ms) >= 100u) {
+            rtc_poll(g_ms);
+            last_rtc_poll_ms = g_ms;
+        }
 #ifndef DIAG_BUILD
         i2c_slave_health_poll(g_ms);
 #endif
@@ -131,6 +140,9 @@ int main(void)
 #endif
         }
 #ifndef DIAG_BUILD
+        if (manager_watchdog_poll(g_ms)) {
+            NVIC_SystemReset();
+        }
         watchdog_kick();
 #endif
     }

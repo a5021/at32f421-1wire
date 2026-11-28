@@ -24,11 +24,12 @@ The master sends `[reg_addr, data_byte, ...]`. The first byte after the
 address+W is the register pointer; subsequent bytes are written to consecutive
 registers (pointer auto-increments, wraps at 0xFF).
 
-Only `REG_SPEED` (`0x0F`), `REG_CMD` (`0x60`), `REG_SELECTED` (`0x61`) and
+Only `REG_SPEED` (`0x0F`), `REG_RTC_UNIX` (`0x53..0x56`),
+`REG_LOG_OFFSET` (`0x58`), `REG_CMD` (`0x60`), `REG_SELECTED` (`0x61`) and
 `REG_FAULT` (`0x62`) are writable; writes to any other address are ignored and
-the pointer still advances. `REG_SPEED`, `REG_CMD` and `REG_SELECTED` are
-latched at STOP and dispatched from the main loop at the next idle point. A new
-address arriving first drops that dispatch. An aborted transfer
+the pointer still advances. `REG_SPEED`, `REG_RTC_UNIX`, `REG_CMD` and
+`REG_SELECTED` are staged at STOP and dispatched from the main loop at the next
+idle point. A new address arriving first drops that dispatch. An aborted transfer
 (BUSERR/ARLOST/OUF) also discards it. `REG_FAULT` requires unlock key `0xA5`
 followed by one fault code within 10 ms.
 
@@ -49,9 +50,20 @@ invalidate the payload; validate `REG_MAP_CRC`.
 | `1`   | Rescan the 1-Wire bus (search ROM) |
 | `2`   | Re-read the DS2431 EEPROM block |
 | `3`   | Clear cycle/error counters |
+| `4`   | Pause the manager at idle |
+| `5`   | Resume the manager |
+| `7`   | Clear manager stall counters |
+| `8`   | Clear the event log |
 
 A command is queued if the manager is busy and runs when the current cycle
 reaches its idle state; a later command overwrites a still-pending one.
+
+### RTC and event log
+
+Write UTC seconds to `REG_RTC_UNIX` and read `REG_RTC_STATUS`. The ERTC uses
+`HEXT/32` and survives WDT/software reset. Read the 256-byte journal by writing
+`REG_LOG_OFFSET` and reading three bytes from `REG_LOG_DATA`; the format is in
+`docs/event-log.md`.
 
 ### Speed (`REG_SPEED`)
 

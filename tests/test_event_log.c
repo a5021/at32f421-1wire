@@ -1,0 +1,50 @@
+#include "test.h"
+#include "event_log.h"
+#include "manager.h"
+#include "rtc.h"
+#include "rtc_hw_mock.h"
+
+static uint16_t blob16(uint16_t offset)
+{
+    return (uint16_t)event_log_byte(offset) |
+           ((uint16_t)event_log_byte((uint16_t)(offset + 1u)) << 8);
+}
+
+static uint32_t blob32(uint16_t offset)
+{
+    return (uint32_t)event_log_byte(offset) |
+           ((uint32_t)event_log_byte((uint16_t)(offset + 1u)) << 8) |
+           ((uint32_t)event_log_byte((uint16_t)(offset + 2u)) << 16) |
+           ((uint32_t)event_log_byte((uint16_t)(offset + 3u)) << 24);
+}
+
+void test_event_log_run(void)
+{
+    rtc_hw_mock_reset();
+    rtc_init();
+    event_log_clear();
+    event_log_add(EVENT_POWER_ON, 0u, 0u, 0u, 0u);
+    TF_CHECK_EQ(1u, event_log_count());
+
+    TF_CHECK(rtc_set_time(1700000000u));
+    for (uint8_t i = 0u; i < 20u; i++) {
+        event_log_add((uint8_t)(EVENT_MGR_STALL + (i % 4u)), MGR_CONVERT,
+                      EVENT_REASON_TIMEOUT, 0u, (uint16_t)i);
+    }
+    TF_CHECK_EQ(EVENT_LOG_CAPACITY, event_log_count());
+    TF_CHECK_EQ(EVENT_LOG_RECORD_SIZE, blob16(6u));
+    TF_CHECK_EQ(EVENT_LOG_CAPACITY, blob16(8u));
+    TF_CHECK_EQ(1700000000u, blob32(20u));
+
+    event_log_set_reset_count(3u);
+    TF_CHECK_EQ(3u, event_log_reset_count());
+    event_log_init(0u);
+    TF_CHECK_EQ(EVENT_LOG_CAPACITY, event_log_count());
+    TF_CHECK_EQ(3u, event_log_reset_count());
+
+    event_log_init(HEALTH_SW_RESET);
+    TF_CHECK_EQ(EVENT_LOG_CAPACITY, event_log_count());
+    event_log_clear();
+    TF_CHECK_EQ(0u, event_log_count());
+    TF_CHECK_EQ(0u, event_log_reset_count());
+}

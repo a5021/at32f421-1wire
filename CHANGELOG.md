@@ -6,13 +6,19 @@
 - **Bridge:** the polled I2C slave state machine moved to `app/i2c_slave.c/h`
   behind the `app/i2c_hw.c` register adapter. BUSERR/ARLOST now abort before
   `TDBE`/`RDBF`, preventing a broken frame from clocking another byte.
-- **Bridge:** register-map version is now `0x06`. Early NACK and hardware-abort
+- **Bridge:** register-map version is now `0x07`. Early NACK and hardware-abort
   count/position diagnostics exclude normal final and short-read NACKs, and
   stress output includes GATE/START/BUS/early-NACK plus CRC distortion class.
   `STRETCH` is programmed before `I2CEN`.
-- **Bridge:** `REG_SELECTED`, command and speed changes are latched at STOP and
-  dispatched from the main loop at the next idle point. A new address arriving
-  first drops the previous dispatch; aborted frames cancel it.
+- **Bridge:** `REG_SELECTED`, command, speed and RTC changes are staged at STOP
+  and dispatched from the main loop at the next idle point. A new address
+  arriving first drops the previous dispatch; aborted frames cancel it.
+- **RTC:** ERTC runs from `HEXT/32` with `DIVA=124`, `DIVB=1999`. UTC seconds are
+  writable at `0x53..0x56`; backup registers preserve set/time across WDT and
+  software reset. HEXT loss marks time stale and uses uptime extrapolation.
+- **Event log:** a CRC-protected 14-record ring lives in `.noinit`, survives
+  WDT/software reset and is exposed through `0x58..0x5B`. It records power-on,
+  resets, manager stalls/recovery and I2C faults with RTC/uptime timestamps.
 - **Bridge:** production builds restore SDA-stuck recovery and a 1 s open-frame
   watchdog. `DIAG_BUILD=1` disables both for diagnostics. The watchdog defers
   on START/address, SDA-low START/STOP-like states and a master-held low SCL
@@ -29,8 +35,12 @@
   main-loop window, avoiding I2C reinitialisation races with the next START.
   The 100 kHz TRISE clamp is documented as a safe field-width limit.
 - **Bridge:** `REG_FAULT` requires unlock key `0xA5` and a code write within
-  10 ms. Code 9 cycles `I2CEN` during an active read; T46 verifies immediate
-  recovery. Boot reset cause is published in `HEALTH_WDT_RESET`/`HEALTH_SW_RESET`.
+  10 ms. Code 9 cycles `I2CEN` during an active read; code 10 forces a manager
+  stall. Boot reset cause is published in
+  `HEALTH_WDT_RESET`/`HEALTH_SW_RESET`.
+- **Manager:** a 2 s progress watchdog logs stalls, cancels TMR/DMA and restarts
+  search. Three stalls within 60 s request system reset; successful cycles clear
+  the reset-loop counter. `DIAG_BUILD` disables this watchdog.
 - **Manager:** Read Power Supply (`0xB4`, Skip ROM) detects parasite power before
   conversion. Strong pull-up is enabled only when needed, and
   `FLAG_BUS_PARASITE` publishes the detected mode.
@@ -43,13 +53,16 @@
 - **Tests:** I2C host coverage now exercises STOPF+ADDR7F order, repeated START,
   NACK lifetime/position, STOP gating, error priority, write policy, deferred
   speed/dispatch, latch abort, fault unlock/commit/abort, stretch release,
-  recovery, reset cause and frame timeout (488 checks).
+  recovery, reset cause and frame timeout (539 checks).
 - **Tests:** HAL request tests cover reset/read/write/wait slot counts and the
   DMA pulse terminator. STOPF trace verification covered 500 writes plus 500
   reads with correct STOP/NACK placement.
 - **Bridge:** I2C quiet-guard experiments were removed. They made short stress
   runs clean but broke manager concurrency (`run quick` 32-34/48); the no-guard
   baseline is 48/48 after widening T22 to a 5 s observation window.
+- **Tester:** at startup the Pico sends `TIME?`; the host answers with Unix
+  seconds and the Pico sets the bridge RTC before the boot suite. `bench.ps1`
+  automates this from Windows UTC.
 - **Tester:** T22 observes cycle progress for 5 s instead of 2 s; monotonicity
   and jump checks remain unchanged.
 - **Bridge:** the polled path is the default again (`I2C_USE_IRQ=0`). The main

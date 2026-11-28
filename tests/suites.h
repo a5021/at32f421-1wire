@@ -11,6 +11,8 @@ void test_ds2431_run(void);
 void test_state_run(void);
 void test_headers_run(void);
 void test_i2c_slave_run(void);
+void test_rtc_run(void);
+void test_event_log_run(void);
 void test_manager_run(void);
 
 #endif /* SUITES_H */
