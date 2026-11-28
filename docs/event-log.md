@@ -1,12 +1,12 @@
 # RTC and event log
 
-The bridge keeps a UTC clock and a 12-event journal for a Linux host that needs
-freshness timestamps and an explanation for unexpected reboots.
+The bridge keeps a Unix-seconds clock and a 12-event journal for a Linux host
+that needs freshness timestamps and an explanation for unexpected reboots.
 
 ## Time source
 
 - ERTC uses `HEXT/32`, `DIVA=124`, `DIVB=1999`: 8 MHz / 32 / 125 / 2000 = 1 Hz.
-- `REG_RTC_UNIX` (`0x53..0x56`) accepts UTC seconds as a 32-bit little-endian
+- `REG_RTC_UNIX` (`0x53..0x56`) accepts Unix seconds as a 32-bit little-endian
   value in the range 2000-01-01 through 2099-12-31.
 - `REG_RTC_STATUS` (`0x57`) reports set/valid/HEXT/stale/error state.
 - The ERTC backup domain preserves the calendar and set marker across WDT and
@@ -37,7 +37,7 @@ power loss. A bad magic or CRC causes the bridge to format an empty log.
 
 | Offset | Size | Meaning |
 |-------:|------:|---------|
-| 0 | 4 | magic bytes `45 56 54 31` (`EVT1`) |
+| 0 | 4 | magic bytes `45 54 56 31` (`ETV1`) |
 | 4 | 2 | format version, `2` |
 | 6 | 2 | record size, `18` |
 | 8 | 2 | total capacity, `12` |
@@ -97,5 +97,6 @@ reset. Any internal progress clears the reset-loop counter. `DIAG_BUILD` leaves
 this watchdog off for debugging.
 
 `CMD=8` clears both the journal and pending deferred I2C events at the next idle
-dispatch. Unlocked fault code `10` forces a stall; code `11` requests a logged
-software reset for RTC persistence tests.
+dispatch. Fault code `10` (after the `0xA5` unlock) forces a manager stall, and
+code `11` logs a system reset and then requests a software reset, for RTC
+persistence tests.

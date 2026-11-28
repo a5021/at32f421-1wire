@@ -1022,7 +1022,7 @@ static const cmd_desc_t command_table[] = {
     { "reg", "reg <addr>", "read one register" },
     { "cmd", "cmd <n>", "write REG_CMD" },
     { "select", "select <n>", "write REG_SELECTED" },
-    { "rtcset", "rtcset <unix>", "set bridge UTC seconds" },
+    { "rtcset", "rtcset <unix>", "set bridge Unix seconds" },
     { "rtctest", "rtctest", "short RTC runtime and reset-persistence test" },
     { "log", "log", "show latest bridge events" },
     { "probe", "probe <addr>", "probe one I2C address" },

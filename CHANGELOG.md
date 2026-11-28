@@ -13,7 +13,7 @@
 - **Bridge:** `REG_SELECTED`, command, speed and RTC changes are staged at STOP
   and dispatched from the main loop at the next idle point. A new address
   arriving first drops the previous dispatch; aborted frames cancel it.
-- **RTC:** ERTC runs from `HEXT/32` with `DIVA=124`, `DIVB=1999`. UTC seconds are
+- **RTC:** ERTC runs from `HEXT/32` with `DIVA=124`, `DIVB=1999`. Unix seconds are
   writable at `0x53..0x56`; backup registers preserve set/time across WDT and
   software reset. HEXT loss marks time stale and uses uptime extrapolation.
 - **Event log:** a CRC-protected 12-record ring lives in `.noinit (NOLOAD)`, survives
@@ -42,7 +42,7 @@
   I2CEN, releasing hardware clock stretch immediately instead of waiting for
   the open-frame watchdog.
 - **Bridge:** speed changes are latched at STOP and applied from an idle
-  main-loop window, avoiding I2C reinitialisation races with the next START.
+  main-loop window, avoiding I2C reinitialization races with the next START.
   The 100 kHz TRISE clamp is documented as a safe field-width limit.
 - **Bridge:** `REG_FAULT` requires unlock key `0xA5` and a code write within
   10 ms. Code 9 cycles `I2CEN` during an active read; code 10 forces a manager
@@ -84,7 +84,8 @@
   0-6 value differences in 20 000 reads; with the manager running, 1 per
   200 000 single-byte reads, but a 10 us manager step still causes 60 underruns
   in `stress 20000`.
-- **Bridge:** publish chunks are 16/8/8 bytes (copy/CRC/commit) instead of 64/32/64: the worst manager step fell from 10 us to 7 us and the bottleneck moved to the sensor read poll (`MGR_READ`, subphase 6), which is the next slice. `stress 20000` at 400 kHz still reports underruns, so the polled 400 kHz path is not closed yet.'n- **Bridge:** the I2C byte service can run from interrupt or poll
+- **Bridge:** publish chunks are 16/8/8 bytes (copy/CRC/commit) instead of 64/32/64: the worst manager step fell from 10 us to 7 us and the bottleneck moved to the sensor read poll (`MGR_READ`, subphase 6), which is the next slice. `stress 20000` at 400 kHz still reports underruns, so the polled 400 kHz path is not closed yet.
+- **Bridge:** the I2C byte service can run from interrupt or poll
   (`I2C_USE_IRQ`), the state machine is shared.
 - **Bridge:** the byte service (`i2c_poll`, `reg_byte`, `i2c_send_byte` and the
   ISR wrapper) is copied to SRAM at boot (`.ramfunc`): flash wait states alone
@@ -96,7 +97,7 @@
   interrupt service this removed the MSB loss that made every short read start
   with `0xDA` instead of `0x5A`.
 - **Bridge:** a speed change is applied from the main loop when the bus is
-  idle; re-initialising the peripheral inside the STOP handler could race the
+  idle; reinitializing the peripheral inside the STOP handler could race the
   master's next address.
 - **Tester:** `repeat <reg> <len> <n>` reads one block in a tight loop and
   reports value differences (reference taken after a warm-up), NACKs and the
@@ -175,10 +176,10 @@
   The master no longer needs a gap between the pointer write and the read:
   removing it took torn reads at 400 kHz from 10 per 20 000 to 0.
 - **Bridge:** `publish()` no longer rebuilds the map in one blocking call. It
-  fills a 256-byte shadow buffer, computes the CRC in 32-byte steps and only
-  then copies the shadow into `g_regs`. The host-writable `REG_CMD`,
-  `REG_SELECTED` and `REG_SPEED` are preserved across the copy, and a
-  selection change during the build restarts it instead of publishing a
+  fills a shadow buffer in 64-byte chunks, computes the CRC in 32-byte steps
+  and then makes the finished map live with one pointer store. The host-writable
+  `REG_CMD`, `REG_SELECTED` and `REG_SPEED` are preserved across the build, and
+  a selection change during the build restarts it instead of publishing a
   mismatched scratchpad.
 - **Bridge:** `REG_STALL`, `REG_STALL_STATE`, `0x68` and `0x69..0x6B` expose
   the worst and average publish-phase durations in microseconds; `CMD=7`
@@ -229,7 +230,7 @@
   without wrap logic and without a seqlock.
 - **Bridge:** self-recovery. If SDA stays low for 10 ms with no matched
   address, the slave disables I2C, clocks nine times and issues a STOP in
-  open-drain mode, then re-initialises the peripheral at the same speed and
+  open-drain mode, then reinitializes the peripheral at the same speed and
   address. A low SCL is never treated as a fault because it is the slave's
   own clock stretch.
 - **Tester:** `couple [n]` (1-Wire edge burst in every frame) and

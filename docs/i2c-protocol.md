@@ -33,7 +33,7 @@ idle point. A new address arriving first drops that dispatch. An aborted transfe
 (BUSERR/ARLOST/OUF) also discards it. `REG_FAULT` requires unlock key `0xA5`
 followed by one fault code within 10 ms.
 
-### Read (master → bridge)
+### Read (bridge → master)
 
 The master first writes the register pointer (a write transaction with no
 data, or a combined write-then-read), then reads with address+R. The bridge
@@ -60,7 +60,7 @@ reaches its idle state; a later command overwrites a still-pending one.
 
 ### RTC and event log
 
-Write UTC seconds to `REG_RTC_UNIX` and read `REG_RTC_STATUS`. The ERTC uses
+Write Unix seconds to `REG_RTC_UNIX` and read `REG_RTC_STATUS`. The ERTC uses
 `HEXT/32` and survives WDT/software reset. Read the 256-byte journal by writing
 `REG_LOG_OFFSET` and reading three bytes from `REG_LOG_DATA`; the format is in
 `docs/event-log.md`.
@@ -75,7 +75,7 @@ Write UTC seconds to `REG_RTC_UNIX` and read `REG_RTC_STATUS`. The ERTC uses
 The prescaler is computed from the actual APB1 frequency:
 `APB1/(2·SCL)` standard, `APB1/(3·SCL)` fast (1:2 high:low). A speed change is
 latched at STOP but applied from the main loop after 50 us of idle-high bus,
-so peripheral reinitialisation cannot race the next START. At 120 MHz APB1 the
+so peripheral reinitialization cannot race the next START. At 120 MHz APB1 the
 100 kHz TRISE value clamps to 63 (about 533 ns), still below the standard-mode
 1000 ns maximum.
 
@@ -116,9 +116,9 @@ The budget therefore scales with the bit time:
 | 100 kHz | 10 us | ~80 us | 0 retries in 1 000 short reads without a guard |
 
 Every step between two `i2c_poll()` calls must stay under that budget.
-`publish()` used to be the longest one; it is now split into a shadow-buffer
-fill, 32-byte CRC steps and a final 256-byte copy, so the worst single step is
-much shorter. The host recovers from any overflow by re-reading, and the map
+`publish()` used to be the longest one; it is now split into 64-byte copy
+chunks, 32-byte CRC steps and a single pointer swap, so the worst single step
+is much shorter. The host recovers from any overflow by re-reading, and the map
 CRC makes the corruption visible instead of silent, so this is a latency
 trade-off, not data loss.
 
@@ -132,6 +132,7 @@ trade-off, not data loss.
 | 3 | `0x08` | Register snapshot valid |
 | 4 | `0x10` | Last DS2431 read OK |
 | 5 | `0x20` | At least one temperature error this cycle |
+| 6 | `0x40` | At least one DS18B20 is parasite-powered |
 
 ## Invalid-slot markers
 

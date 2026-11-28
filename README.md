@@ -14,7 +14,7 @@ AT32F421F8P7 (Cortex-M4, 64K flash, 16K SRAM, TSSOP20).
 
 The manager issues Read Power Supply (`0xB4`) with Skip ROM. If any DS18B20
 reports parasite power, PA10 switches to push-pull during conversion; an
-all-external bus keeps strong pull-up off. `REG_FLAGS.0x40` publishes the
+all-external bus keeps strong pull-up off. `REG_FLAGS` bit `0x40` publishes the
 detected mode. **Current 22 ohm hardware:** bus voltage is normal, but a
 1200 s soak at 400 kHz produced 509 retries in 182758 good reads
 (2.79/1000), above the 1/1000 target. Zero invalid/errors does not make this
@@ -99,7 +99,7 @@ registers, invalid-slot markers). Short summary:
 | `0x30..0x3F` | `REG_TEMP_STATUS` | Per-sensor status, `0xFF` invalid |
 | `0x40..0x47` | `REG_EEPROM` | Last DS2431 read block |
 | `0x48` | `REG_EEPROM_STATUS` | DS2431 status (`0x00` OK, `0xFF` invalid) |
-| `0x53..0x56` | `REG_RTC_UNIX` | UTC seconds set over I2C |
+| `0x53..0x56` | `REG_RTC_UNIX` | Unix seconds set over I2C |
 | `0x57` | `REG_RTC_STATUS` | RTC valid/source/stale flags |
 | `0x58..0x5B` | `REG_LOG_*` | Paged 12-event journal with timestamps |
 | `0x60` | `REG_CMD` | Command: `1` rescan, `2` reread DS2431, `3` clear counters |
@@ -129,16 +129,17 @@ STOP-latched commands, selections and RTC writes are dispatched at the next idle
 main-loop point. `REG_FAULT` requires key `0xA5` followed by a code within 10 ms.
 
 The ERTC clock uses `HEXT/32` and survives WDT/software reset. The Pico tester
-requests host UTC at startup (`TIME?`), then sets the bridge before running its
-boot suite. The 12-event journal survives WDT/software reset in `.noinit`; its
-format and Linux read procedure are in `docs/event-log.md`.
+requests the host time at startup (`TIME?`), then sets the bridge before
+running its boot suite. The 12-event journal survives WDT/software reset in
+`.noinit`; its format and Linux read procedure are in `docs/event-log.md`.
 
 ### Conformance tester (RP2040)
 
-`tools/rp2040-tester/` is an autonomous Pico tester for this bridge: 58
-tests, 400 kHz measured with a PIO sampler, stress and fuzzing, verdict on
-the LED and JSON-free text over USB CDC. See its README for wiring, build
-and the full test list. It also documents the 2.2 kOhm pull-up requirement
+`tools/rp2040-tester/` is an autonomous Pico tester for this bridge: the
+T01–T55 suite (58 checks), 400 kHz measured with a PIO sampler, stress and
+fuzzing, the verdict on the LED, a plain-text console over USB CDC and the
+`viz` JSON stream for the dashboard. See its README for wiring, build and
+the full test list. It also documents the 2.2 kOhm pull-up requirement
 and the need to disconnect the CH341A.
 
 ## Build

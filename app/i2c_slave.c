@@ -117,9 +117,9 @@ static uint8_t sat_inc(uint8_t value)
     return (value == 0xFFu) ? value : (uint8_t)(value + 1u);
 }
 
-/* Values that live outside the published snapshot: publish() memsets g_regs
- * every 1-Wire cycle, so they are injected when the byte is handed to the
- * master instead of being stored in the map. */
+/* Values that live outside the published snapshot: publish() rebuilds the
+ * snapshot on every 1-Wire cycle, so they are injected when the byte is
+ * handed to the master instead of being stored in the map. */
 static uint8_t reg_byte(uint32_t addr)
 {
     uint8_t aux_value;

@@ -1,9 +1,9 @@
 # AT32F421F8P7 1-Wire bridge — register map
 
-Canonical description of the I2C slave register file exposed by
-`app/i2c_slave.c` (`g_regs[256]`). Addresses are byte offsets within the
-`0x42` slave (7-bit address `0x42`, transmitted as `0x84` write /
-`0x85` read).
+Canonical description of the I2C slave register file. The 256-byte `g_regs`
+array is defined in `src/manager.c` and served by `app/i2c_slave.c`. Addresses
+are byte offsets within the `0x42` slave (7-bit address `0x42`, transmitted as
+`0x84` write / `0x85` read).
 
 ## Layout
 
@@ -16,7 +16,7 @@ Canonical description of the I2C slave register file exposed by
 | `0x04` | 1 | `REG_DS18B20` | DS18B20 count (may exceed 16) |
 | `0x05` | 1 | `REG_ERROR` | Last error code |
 | `0x06` | 2 | `REG_CYCLE` | Cycle counter, little-endian |
-| `0x08` | 1 | `REG_SEQ` | Publish seqlock: odd while updating, even when stable |
+| `0x08` | 1 | `REG_SEQ` | Publish counter, +2 per publish; changes only at the snapshot swap |
 | `0x09` | 4 | `REG_FRAMES` | Matched I2C addresses, 32-bit little-endian |
 | `0x0D` | 1 | `REG_HEALTH` | Sticky bus-health flags (see below) |
 | `0x0E` | 1 | `REG_ERR_BUS` | `BUSERR` count, saturates at 255 |
@@ -30,7 +30,7 @@ Canonical description of the I2C slave register file exposed by
 | `0x4C..0x4D` | 2 | `REG_DIAG_START/BUS` | STARTF/BUSERR observed while a software frame was open, once per frame |
 | `0x4E..0x4F` | 2 | `REG_DIAG_EARLY_NACK*` | ACKFAIL after byte 128 but before the last map byte: event count and last `tx_index` |
 | `0x50..0x52` | 3 | `REG_DIAG_ABORT/NACK_POS` | Hardware-abort count/position and last ACKFAIL after byte 16 but before byte 255 |
-| `0x53..0x56` | 4 | `REG_RTC_UNIX` | UTC seconds, little-endian; writable |
+| `0x53..0x56` | 4 | `REG_RTC_UNIX` | Unix seconds, little-endian; writable |
 | `0x57` | 1 | `REG_RTC_STATUS` | RTC state/source flags |
 | `0x58` | 1 | `REG_LOG_OFFSET` | Byte offset into the 256-byte event-log blob; writable |
 | `0x59..0x5B` | 3 | `REG_LOG_DATA` | Three-byte event-log read window |
@@ -187,7 +187,7 @@ computing the same CRC:
 | Bytes | Why |
 |-------|-----|
 | `0x02` | `REG_FLAGS`: the busy bit toggles outside `publish()` |
-| `0x08` | `REG_SEQ`: intentionally odd while a publish is in progress |
+| `0x08` | `REG_SEQ`: changes at the snapshot swap |
 | `0x09..0x0F` | health block and `REG_SPEED`, injected at read time |
 | `0x49..0x4A` | live STOPF-gate diagnostics |
 | `0x4C..0x4D` | live STARTF/BUSERR diagnostics |
@@ -213,8 +213,8 @@ aborted transfer (BUSERR/ARLOST/OUF) also discards it. `REG_FAULT` requires the
 unlock handshake described above.
 
 The health block is read-only. Its values are injected when a byte is
-handed to the master, because `publish()` rebuilds `g_regs` from scratch on
-every 1-Wire cycle.
+handed to the master, because `publish()` rebuilds the snapshot on every
+1-Wire cycle.
 
 Writes to every other address are ignored; the register pointer still
 advances, so a block write cannot modify the read-only snapshot.

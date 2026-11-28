@@ -43,13 +43,13 @@ Flash: hold BOOTSEL, plug the Pico in, copy `build/i2c_tester.uf2` to the
 
 ## Running
 
-On power-up the tester waits up to 3 s for the USB console, requests host UTC,
-probes `0x42`, and runs the full suite. If no host answers `TIME?` with
+On power-up the tester waits up to 3 s for the USB console, requests the host
+time, probes `0x42`, and runs the full suite. If no host answers `TIME?` with
 `T<unix-seconds>`, it continues with the bridge's existing time or uptime.
 `tools/bench.ps1` answers automatically from the Windows UTC clock. Commands:
 
 ```
-run quick        T01-T34, about 40 s
+run quick        T01-T34 and T43-T55, about 40 s
 run full         T01-T55, about 3 min
 run soak N       full suite with the T36 soak extended to N seconds
 results          print the last results again
@@ -68,7 +68,7 @@ dump [start] [len]   hex dump of the register map (default 0x00, 96 bytes)
 reg <addr>       read one register
 cmd <n>          write REG_CMD
 select <n>       write REG_SELECTED
-rtcset <unix>    set bridge UTC seconds
+rtcset <unix>    set bridge Unix seconds
 rtctest          short RTC advancement/tearing/reset-persistence test
 log              show latest timestamped bridge events
 probe <addr>     probe one I2C address
@@ -152,7 +152,7 @@ the longest low gives the stretch.
 
 | ID | Check |
 |----|-------|
-| T12 | magic `0x5A`, shared register-map version (currently `0x06`) |
+| T12 | magic `0x5A`, shared register-map version (currently `0x07`) |
 | T13 | `REG_DS18B20` matches the `0x28` ROM count |
 | T14 | Dallas CRC-8 for every stored ROM |
 | T15 | unused slots: temp `0x8000`, status `0xFF`, ROM all `0xFF` |
@@ -243,40 +243,11 @@ slave's matched-address counter next to the host's own transaction count. Equal
 counters mean the address was matched and the fault is in the transmit path; a
 gap means the address phase was lost.
 
-### Bus health (T43-T47)
-
-The slave reports matched addresses and sticky error flags; the tester
-compares them with its own transaction count.
-
-| ID | Check |
-|----|-------|
-| T43 | 16 register reads advance the slave frame counter by 32-34 |
-| T44 | `CMD_CLEAR_COUNTERS` zeroes the frame counter and the flags |
-| T45 | 500 reads: transaction count equals matched frames, nothing missed |
-| T46 | SDA held low for 50 ms is detected as stuck, and the target answers after release |
-| T47 | 200 normal reads raise no health flag |
-
-### Fault injection (T48-T54)
-
-The tester injects faults from both sides and checks that the diagnostics
-see them.
-
-| ID | Check |
-|----|-------|
-| T48 | 32 bit-banged address corruptions land as exactly 32 missed frames |
-| T49 | 8 dropped + 8 phantom frame counts move the counter by exactly that |
-| T50 | a flipped bit in the map is rejected by `REG_MAP_CRC` |
-| T51 | a dropped byte shifts the stream and the next read is clean |
-| T52 | one extra clock on the bus leaves the map intact |
-| T53 | 400 seeded mixed operations, no invariant failure |
-| T54 | the same seed replays the same digest |
-| T55 | corrupted writes: unknown command and speed ignored, out-of-range selection bounded |
-
 ## Expected result on the 9-device bench
 
 ```
 T01 ... T55 PASS
-SUMMARY: 55/55 passed, 0 failed
+SUMMARY: 58/58 passed, 0 failed
 RESULT: PASS
 ```
 

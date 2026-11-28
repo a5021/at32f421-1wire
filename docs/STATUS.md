@@ -37,7 +37,7 @@ transport rate.
 | RTC reset persistence | PASS: calendar continued across forced HardFault reset |
 | event log | PASS: deferred/coalesced 12-record journal, separate critical/fault rings, table CRC |
 | manager watchdog | PASS: internal progress and I2C scheduling prevent false resets; forced stall recovers |
-| Pico host time sync | PASS: `TIME?` / `T<unix>` set bridge UTC before boot suite |
+| Pico host time sync | PASS: `TIME?` / `T<unix>` set bridge time before boot suite |
 | RTC runtime test | PASS: `rtctest` advancement, byte consistency, manager recovery and reset persistence |
 | RTC calendar validation | PASS: month lengths and leap years checked in hardware and host mock |
 | RTC set duration | 138 us maximum over 64 AT32F421 calls through DWT; timebase counts elapsed cycles |
@@ -52,9 +52,10 @@ Fixes in this build:
 - `STS1` and `STS2` reads that clear `ADDR7F` are adjacent in generated `-O2`
   assembly.
 - Register-map version is `0x07`; the tester reads the shared version constant.
-- ERTC provides UTC seconds from `HEXT/32` (`DIVA=124`, `DIVB=1999`). I2C can
+- ERTC provides Unix seconds from `HEXT/32` (`DIVA=124`, `DIVB=1999`). I2C can
   set time at `0x53..0x56`; BPR preserves it across WDT/software reset. The Pico
-  tester requests host UTC at startup and sets the bridge before its boot suite.
+  tester requests the host time at startup and sets the bridge before its boot
+  suite.
 - A 12-record CRC-protected event log in `.noinit` survives WDT/software reset.
   It stores RTC/uptime timestamps, manager state, reason, reset cause and cycle;
   `0x58..0x5B` provides paged reads. Format: `docs/event-log.md`.
@@ -225,7 +226,7 @@ Measured with temporary instrumentation (since removed), 400 kHz, cycle on:
 
 ### P3: what the 0xFF tails actually were
 
-A logic-analyser capture of SDA/SCL at 4 MHz over 529 map reads showed six
+A logic-analyzer capture of SDA/SCL at 4 MHz over 529 map reads showed six
 frames whose first bytes were real and whose remainder, CRC field included, was
 0xFF, while the slave kept ACKing and the temperatures stayed valid.  Four of
 the six broke at byte 0x40, and the tester's own soak reported retries "both at

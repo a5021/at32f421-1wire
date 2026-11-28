@@ -55,7 +55,7 @@ One JSON object per line from the tester (see `tools/rp2040-tester/README.md`):
 
 ```json
 {"viz":1,"t":123456,"hz":4,"khz":400,"utc":1764345600,"rst":7,
- "map":"5a0719...","log":"45565431...","lage":0}
+ "map":"5a0719...","log":"45545631...","lage":0}
 ```
 
 - `map`: 256-byte register file as 512 hex characters. Decoded per

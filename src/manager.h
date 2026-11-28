@@ -52,7 +52,7 @@ extern "C" {
 #define REG_DIAG_ABORT          0x50u   /* hardware frame aborts */
 #define REG_DIAG_ABORT_POS      0x51u   /* tx_index of the last hardware abort */
 #define REG_DIAG_NACK_POS       0x52u   /* tx_index of the last early NACK */
-#define REG_RTC_UNIX            0x53u   /* 0x53..0x56, UTC seconds, writable */
+#define REG_RTC_UNIX            0x53u   /* 0x53..0x56, Unix seconds, writable */
 #define REG_RTC_STATUS          0x57u
 #define REG_LOG_OFFSET          0x58u   /* writable byte offset into event log */
 #define REG_LOG_DATA            0x59u   /* 0x59..0x5B, three-byte log window */

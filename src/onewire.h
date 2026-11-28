@@ -47,7 +47,7 @@ bool        ow_tx_fire(uint16_t len);
 bool        ow_read_start(uint16_t len);
 ow_status_t ow_read_poll(uint8_t *dst);
 
-/* ROM search state.  Zero-initialise or call ow_search_begin() first. */
+/* ROM search state.  Zero-initialize or call ow_search_begin() first. */
 typedef struct {
     uint8_t rom[8];
     int8_t  last_discrepancy;
