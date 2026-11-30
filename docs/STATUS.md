@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-11-28
+Updated: 2026-11-30
 
 ## Current build (register map 0x07)
 
@@ -20,15 +20,15 @@ transport rate.
 | `run full`, production, 93 ohm | 57/58 PASS; only T53 random fuzz failed |
 | `stress 20000`, 400 kHz, 93 ohm | 2 retries/20000, 0 invalid/errors; max 6382 us |
 | `stress 1000`, 100 kHz, 93 ohm | 0 retries, 0 invalid/errors; max 24405 us |
-| `run soak 1200`, 400 kHz, 22 ohm | 182758 good, 204 torn, 509 retries, 0 invalid/errors; max 6494 us |
-| `run soak 1200` suite, 22 ohm | 57/58 PASS; only residual T53 random fuzz failed |
+| `run soak 1200`, 400 kHz, 22 ohm (rejected) | 182758 good, 204 torn, 509 retries, 0 invalid/errors; max 6494 us |
+| `run soak 1200` suite, 22 ohm (rejected) | 57/58 PASS; only residual T53 random fuzz failed |
 | T46 SDA-stuck policy | PASS in production and diagnostic builds |
 | T46 open-frame timeout | PASS: production recovers, diagnostic waits for next address |
 | T46 slow master pause | PASS: no recovery during a 1200 ms SCL-low write pause |
 | T46 active abort PE cycle | PASS: abort counter incremented; next frame worked in 6.35 ms |
 | DS18B20 hot-plug | PASS: unplug/replug, rescan found 9 devices/7 DS18B20; ROM CRC and three rescans stable |
-| parasite bus voltage, 93 ohm | FAIL: below 3 V during seven-sensor Convert T |
-| parasite bus voltage, 22 ohm | normal per user; no numeric voltage recorded |
+| parasite bus voltage, 93 ohm | PASS: 3.1 V at DS18B20 under load in Convert T, user measured |
+| parasite bus voltage, 22 ohm | normal per user; resistor rejected for transport |
 | 22 ohm transport acceptance | FAIL: 2.79 retries/1000 at 400 kHz, above the 1/1000 target |
 | reset-cause health bits | PASS: forced HardFault gave `0x80`; WDT timeout gave `0x40` |
 | hardware WDT timeout | PASS: suppressed reload caused reboot and `CRM_WDTRSTF` |
@@ -84,14 +84,15 @@ Fixes in this build:
 - Read Power Supply (`0xB4`, Skip ROM) detects the wired-AND power mode before
   each conversion. Strong pull-up is enabled only when at least one DS18B20 is
   parasite-powered; `FLAG_BUS_PARASITE` (`0x40`) publishes the result. The bench
-  currently reports parasite mode (`REG_FLAGS=0x5D`). The former 93 ohm
-  hardware measured below 3 V during seven-sensor Convert T. The installed
-  22 ohm hardware has normal bus voltage per user, but its 400 kHz retry rate
-  is 2.79/1000, so combined parasite-power and I2C operation is not accepted.
+  currently reports parasite mode (`REG_FLAGS=0x5D`). With the installed
+  93 ohm resistor, the user measured 3.1 V at the DS18B20 under load in
+  `Convert T`; the earlier "below 3 V" claim was an incorrect measurement and
+  is withdrawn. The 22 ohm variant had normal voltage but a 400 kHz retry rate
+  of 2.79/1000, so it was rejected and 93 ohm restored.
 - Early NACK diagnostics count only `ACKFAIL` after byte 128 and before the
   last map byte, then record `tx_index`; stress output includes
   GATE/START/BUS/early-NACK.
-- The 22 ohm `run soak 1200` suite is 57/58: only T53 random fuzz failed.
+- The rejected 22 ohm `run soak 1200` suite is 57/58: only T53 random fuzz failed.
   T36 recorded 182758 good, 204 torn and 509 retries, with zero invalid/errors
   and a 6494 us maximum read. Retries are 2.79/1000, above the 1/1000 target;
   495 occurred while the manager was busy, mainly during sensor reads. No
@@ -166,17 +167,18 @@ Fixes in this build:
 
 The remaining transport retry correlated with PA10 edge activity. No software
 guard is retained because it trades transport errors for a non-functional
-1-Wire manager. The 93 ohm PA10 resistor reduced short 400 kHz runs to
-0.1-0.6 retries/1000. The installed 22 ohm resistor fixes parasite-bus voltage
-but raises the 1200 s soak rate to 2.79/1000, so it fails transport acceptance.
+1-Wire manager. The installed 93 ohm PA10 resistor reduced short 400 kHz runs
+to 0.1-0.6 retries/1000. The 22 ohm variant also gave normal parasite-bus
+voltage but raised the 1200 s soak rate to 2.79/1000, so it was rejected.
 
 `torn` counts CRC-valid reads whose two `REG_SEQ` probes crossed a publish. It
 is a snapshot-boundary observation, not a failed transfer or a retry. `retries`
 counts CRC or transport failures that the master had to repeat. Acceptance
 target: zero invalid/errors and at most one retry per 1000 reads at 400 kHz.
-The 22 ohm soak has zero invalid/errors but 509/182758 retries, so it does not
-meet the target. The earlier 93 ohm 20 000-read runs produced 5/40000 retries
-(0.125/1000), with zero invalid/errors.
+The rejected 22 ohm soak had zero invalid/errors but 509/182758 retries, so it
+did not meet the target. The 93 ohm 20 000-read runs produced 5/40000 retries
+(0.125/1000), with zero invalid/errors. The current-build 93 ohm 20-minute
+soak has not been run.
 
 ## Root-cause decision: clock stretching
 
@@ -294,10 +296,12 @@ concurrency; the remaining retry is therefore treated as a PA10 coupling or
 in-flight pass overlap issue.
 
 ## Remaining
-- The installed 22 ohm PA10 resistor gives normal parasite-bus voltage, but the
-  1200 s soak produced 2.79 retries/1000 at 400 kHz, above the 1/1000 target.
-  The earlier 93 ohm hardware met the transport target but measured below 3 V.
-  Neither configuration is accepted for combined parasite-power and I2C use.
+- The installed 93 ohm PA10 resistor met the short-run transport target and
+  gives 3.1 V at the DS18B20 under load in `Convert T` (user measured). Its
+  current-build 20-minute soak has not been run.
+- The 22 ohm variant gave normal bus voltage but 2.79 retries/1000 at 400 kHz
+  and was rejected. External VDD or a bus-side MOSFET strong pull-up remains an
+  option if more voltage margin is needed.
 - The default 165 us 1-Wire slot remains an intentional DS18B20 timing
   deviation; the strict 120 us option is measured but raises I2C retries.
 - The root cause of the rare `MGR_CONVERT`/`ow_active` freeze is still not
@@ -306,13 +310,13 @@ in-flight pass overlap issue.
 
 ## Next
 
-1. The 22 ohm 20-minute soak is complete and fails transport acceptance. Use
-   external VDD or a bus-side MOSFET strong pull-up, then repeat voltage and
-   coupling tests.
+1. Run the current-build 93 ohm `run soak 1200` at 400 kHz only if explicitly
+   requested. Criteria: zero invalid/errors, at most 1 retry/1000, no manager
+   reset-loop, and sensor voltage at or above 3.0 V.
 2. The 22 ohm resistor step is rejected for combined parasite/I2C operation.
-   Keep 93 ohm only as a transport reference, not as parasite-power acceptance.
-3. Current-build verification is complete. Do not start additional
-   full/soak/long stress runs unless explicitly requested.
+   Keep 93 ohm as the installed transport and parasite-power reference.
+3. Do not start additional full/soak/long stress runs unless explicitly
+   requested.
 
 Tried and useless: 100 uF on the 3.3 V rail (7/8/7 retries) and lowering the
 1-Wire DMA priority to low (4/10/4, inside the run-to-run spread). Both were
