@@ -117,12 +117,16 @@ $(BUILD)/%.bin: $(BUILD)/%.elf
 size: $(BUILD)/$(TARGET).elf
 	$(SIZE) $<
 
-test: $(BUILD)/test_all
+test: $(BUILD)/test_all $(BUILD)/test_ow_hal_hw
 	$(BUILD)/test_all
+	$(BUILD)/test_ow_hal_hw
 	$(PYTHON) tools/check_regmap.py
 
 $(BUILD)/test_all: $(HOST_SRCS) | $(BUILD)
 	$(HOST_CC) $(HOST_CFLAGS) $(HOST_SRCS) -o $@
+
+$(BUILD)/test_ow_hal_hw: tests/test_ow_hal_hw.c src/ow_hal.c tests/test.c | $(BUILD)
+	$(HOST_CC) $(HOST_CFLAGS) -Itests/ow_hal_hw $^ -o $@
 
 flash: $(BUILD)/$(TARGET).elf
 	$(PYOCD) flash $(PYOCD_CONN) -f 1M -e auto $<
