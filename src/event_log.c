@@ -288,3 +288,8 @@ void event_log_set_reset_count(uint8_t count)
     ((uint8_t *)&log_blob)[26] = count;
     update_crc();
 }
+
+void event_log_corrupt_byte(uint16_t offset, uint8_t value)
+{
+    ((uint8_t *)&log_blob)[offset % EVENT_LOG_BLOB_SIZE] = value;
+}

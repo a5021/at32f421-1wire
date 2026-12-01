@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Tests
+- Host suite expanded: complete manager cycles with map CRC and sequence
+  checks, pause/resume, counters-clear and EEPROM-reread commands, selection
+  rebuild mid-publish, injected faults 3-8/10/11 and the CMD 7 diagnostics
+  reset; corrupt-journal recovery verified against an independent header CRC;
+  RTC set failures (HEXT off, backup write); new `tests/test_aux_regs.c` for
+  RTC staging, log-window paging and deferred-event coalescing. 833 + 116
+  checks; gcov line coverage is 90.8% for `manager.c`, 94.2% for
+  `i2c_slave.c` and 100% for `aux_regs.c`.
+- `make test-asan` (ASan + UBSan, Linux/CI) and `make coverage` (gcov)
+  targets; `make test` compiles the host suite with `-Werror`.
+- `tools/check_regmap.py` now also checks `tools/bridge-viz/js/regmap.js`,
+  including the FLAG/HEALTH bit tables. GitHub Actions runs the host tests,
+  the sanitizer build and the dashboard `npm test`.
+
 ### Changed
 - **Bridge:** the polled I2C slave state machine moved to `app/i2c_slave.c/h`
   behind the `app/i2c_hw.c` register adapter. BUSERR/ARLOST now abort before

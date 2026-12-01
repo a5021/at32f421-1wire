@@ -22,4 +22,7 @@ uint16_t event_log_count(void);
 uint8_t  event_log_reset_count(void);
 void     event_log_set_reset_count(uint8_t count);
 
+/* Test helper: write one blob byte to simulate a corrupted journal. */
+void     event_log_corrupt_byte(uint16_t offset, uint8_t value);
+
 #endif /* EVENT_LOG_H */

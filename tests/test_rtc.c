@@ -75,4 +75,37 @@ void test_rtc_run(void)
     rtc_poll(0x00000420u);
     rtc_snapshot(&now);
     TF_CHECK_EQ(4294968u, now.uptime_seconds);
+
+    /* Without HEXT the set fails, the error bit is latched and the clock
+     * stays unset. */
+    rtc_hw_mock_reset();
+    rtc_hw_mock_set_hext(false);
+    rtc_init();
+    TF_CHECK(!rtc_set_time(1700000000u));
+    TF_CHECK((rtc_status() & RTC_STATUS_ERROR) != 0u);
+    TF_CHECK((rtc_status() & RTC_STATUS_SET) == 0u);
+    rtc_snapshot(&now);
+    TF_CHECK_EQ(0u, now.unix_seconds);
+    TF_CHECK((now.status & RTC_STATUS_HEXT) == 0u);
+    TF_CHECK((now.status & RTC_STATUS_VALID) == 0u);
+
+    rtc_hw_mock_set_hext(true);
+    rtc_init();
+    TF_CHECK(rtc_set_time(1700000000u));
+    TF_CHECK((rtc_status() & RTC_STATUS_ERROR) == 0u);
+
+    /* A failed backup write rejects the set and keeps the error latched. */
+    rtc_hw_mock_reset();
+    rtc_init();
+    rtc_hw_mock_set_backup_write_ok(false);
+    TF_CHECK(!rtc_set_time(1700000000u));
+    TF_CHECK((rtc_status() & RTC_STATUS_ERROR) != 0u);
+    TF_CHECK((rtc_status() & RTC_STATUS_SET) == 0u);
+    rtc_hw_mock_set_backup_write_ok(true);
+    TF_CHECK(rtc_set_time(1700000000u));
+    TF_CHECK((rtc_status() & RTC_STATUS_ERROR) == 0u);
+    TF_CHECK((rtc_status() & RTC_STATUS_SET) != 0u);
+
+    rtc_snapshot(0);
+    TF_CHECK((rtc_status() & RTC_STATUS_SET) != 0u);
 }

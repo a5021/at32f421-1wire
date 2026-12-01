@@ -9,6 +9,69 @@ static const uint8_t rom[8] = {
     0x28, 0x7F, 0x1E, 0x5B, 0x16, 0x03, 0x00, 0xFE
 };
 
+static const uint8_t eep_rom[8] = {
+    0x2D, 0xF8, 0x47, 0x60, 0x26, 0x00, 0x00, 0x69
+};
+
+/* Independent map CRC-16/CCITT-FALSE over the same skip ranges the firmware
+ * and the RP2040 tester use.  It is written from the protocol spec, so a bug
+ * in manager.c's table or ranges shows up as a mismatch. */
+static bool crc_skip_byte(uint32_t i)
+{
+    return (i == REG_FLAGS) || (i == REG_SEQ) ||
+           ((i >= REG_FRAMES) && (i <= REG_SPEED)) ||
+           ((i >= REG_CMD) && (i <= REG_DIAG_REASON)) ||
+           ((i >= REG_DIAG_GATE) && (i <= REG_DIAG_GATE_POS)) ||
+           ((i >= REG_DIAG_START) && (i <= REG_DIAG_BUS)) ||
+           ((i >= REG_DIAG_EARLY_NACK) && (i <= REG_DIAG_EARLY_NACK_POS)) ||
+           ((i >= REG_DIAG_ABORT) && (i <= REG_DIAG_NACK_POS)) ||
+           ((i >= REG_RTC_UNIX) && (i <= REG_LOG_DATA + 2u)) ||
+           ((i >= REG_MAX_STEP) && (i <= REG_EEP_POLL));
+}
+
+static uint16_t map_crc(const uint8_t *map)
+{
+    uint16_t crc = 0xFFFFu;
+
+    for (uint32_t i = 0u; i < 256u; i++) {
+        if (crc_skip_byte(i)) {
+            continue;
+        }
+        crc ^= (uint16_t)((uint16_t)map[i] << 8);
+        for (int b = 0; b < 8; b++) {
+            crc = ((crc & 0x8000u) != 0u)
+                  ? (uint16_t)((uint16_t)(crc << 1) ^ 0x1021u)
+                  : (uint16_t)(crc << 1);
+        }
+    }
+    return crc;
+}
+
+static bool map_crc_ok(void)
+{
+    uint16_t crc = map_crc(manager_map());
+
+    return (manager_map()[REG_MAP_CRC_L] == (uint8_t)(crc & 0xFFu)) &&
+           (manager_map()[REG_MAP_CRC_H] == (uint8_t)(crc >> 8));
+}
+
+static bool pump_until_cycle(uint16_t want)
+{
+    int guard = 20000;
+
+    while (guard-- > 0) {
+        manager_poll();
+        if (manager_cycle() == want) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* The test binary runs suites back to back and manager_init() keeps the cycle
+ * and sequence counters, so each scenario resets the cycle through CMD 3. */
+static bool wait_clean_cycle(void);
+
 static bool pump_until_state(uint8_t want)
 {
     int guard = 20000;
@@ -20,6 +83,17 @@ static bool pump_until_state(uint8_t want)
         }
     }
     return false;
+}
+
+static bool wait_clean_cycle(void)
+{
+    manager_command(5u);
+    if (!pump_until_state(MGR_WAIT)) {
+        return false;
+    }
+    manager_command(3u);
+    manager_poll();
+    return (manager_cycle() == 0u) && ((manager_state_reg() & 0x80u) == 0u);
 }
 
 static uint32_t event_sequence(void)
@@ -56,6 +130,215 @@ static int mock_strong_true_count(void)
         }
     }
     return n;
+}
+
+static void test_natural_cycle(void)
+{
+    uint8_t seq0;
+
+    mock_reset();
+    (void)mock_add(MOCK_DS18B20, rom);
+    manager_init();
+    mock_set_busy_ticks(0);
+    TF_CHECK(wait_clean_cycle());
+
+    seq0 = manager_map()[REG_SEQ];
+    manager_poll();
+    TF_CHECK_EQ(MGR_CONVERT, manager_state_reg() & 0x0Fu);
+    TF_CHECK((manager_map()[REG_FLAGS] & FLAG_BUSY) != 0u);
+    TF_CHECK(pump_until_cycle(1u));
+
+    TF_CHECK_EQ((uint8_t)(seq0 + 2u), manager_map()[REG_SEQ]);
+    TF_CHECK_EQ(0x50u, manager_map()[REG_TEMP]);
+    TF_CHECK_EQ(0x05u, manager_map()[REG_TEMP + 1u]);
+    TF_CHECK_EQ(0x00u, manager_map()[REG_TEMP_STATUS]);
+    TF_CHECK(map_crc_ok());
+    TF_CHECK(!manager_publish_busy());
+    TF_CHECK_EQ(0u, manager_crc_ffff_count());
+
+    /* Leaving WAIT starts the next conversion without a rescan. */
+    manager_poll();
+    TF_CHECK_EQ(MGR_CONVERT, manager_state_reg() & 0x0Fu);
+    TF_CHECK((manager_map()[REG_FLAGS] & FLAG_BUSY) != 0u);
+
+    TF_CHECK(pump_until_cycle(2u));
+    TF_CHECK_EQ((uint8_t)(seq0 + 4u), manager_map()[REG_SEQ]);
+    TF_CHECK_EQ(0x50u, manager_map()[REG_TEMP]);
+    TF_CHECK(map_crc_ok());
+}
+
+static void test_cycle_pause_resume(void)
+{
+    uint8_t seq0;
+
+    mock_reset();
+    (void)mock_add(MOCK_DS18B20, rom);
+    manager_init();
+    mock_set_busy_ticks(0);
+    TF_CHECK(wait_clean_cycle());
+    seq0 = manager_map()[REG_SEQ];
+
+    manager_command(4u);
+    manager_poll();
+    TF_CHECK((manager_state_reg() & 0x80u) != 0u);
+    TF_CHECK_EQ(MGR_WAIT, manager_state_reg() & 0x0Fu);
+
+    /* A paused cycle must not publish: sequence and cycle stay frozen. */
+    for (int i = 0; i < 10; i++) {
+        manager_poll();
+    }
+    TF_CHECK_EQ(0u, manager_cycle());
+    TF_CHECK_EQ(seq0, manager_map()[REG_SEQ]);
+    TF_CHECK((manager_state_reg() & 0x80u) != 0u);
+
+    manager_command(5u);
+    manager_poll();
+    TF_CHECK((manager_state_reg() & 0x80u) == 0u);
+    TF_CHECK_EQ(MGR_CONVERT, manager_state_reg() & 0x0Fu);
+
+    /* Asking for pause mid-cycle does not cut the conversion; the pause takes
+     * effect only after the snapshot was published. */
+    manager_command(4u);
+    TF_CHECK(pump_until_cycle(1u));
+    TF_CHECK((manager_state_reg() & 0x80u) == 0u);
+    manager_poll();
+    TF_CHECK((manager_state_reg() & 0x80u) != 0u);
+    TF_CHECK_EQ(1u, manager_cycle());
+    TF_CHECK_EQ((uint8_t)(seq0 + 2u), manager_map()[REG_SEQ]);
+
+    manager_command(5u);
+    manager_poll();
+    TF_CHECK((manager_state_reg() & 0x80u) == 0u);
+}
+
+static void test_eeprom_cycle(void)
+{
+    static const uint8_t mem[8] = { 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u };
+
+    mock_reset();
+    (void)mock_add(MOCK_DS18B20, rom);
+    (void)mock_add(MOCK_DS2431, eep_rom);
+    memcpy(mock_dev(1)->mem, mem, sizeof(mem));
+    manager_init();
+    mock_set_busy_ticks(0);
+    TF_CHECK(wait_clean_cycle());
+    TF_CHECK(pump_until_cycle(1u));
+
+    TF_CHECK_EQ(0u, manager_map()[REG_EEPROM_STATUS]);
+    TF_CHECK((manager_map()[REG_FLAGS] & FLAG_EEPROM_OK) != 0u);
+    TF_CHECK_MEM(mem, &manager_map()[REG_EEPROM], 8u);
+
+    /* CMD 2 rereads the EEPROM without rescanning the bus. */
+    mock_dev(1)->mem[0] = 0xEEu;
+    manager_command(2u);
+    manager_poll();
+    TF_CHECK_EQ(MGR_EEPROM, manager_state_reg() & 0x0Fu);
+    TF_CHECK((manager_map()[REG_FLAGS] & FLAG_BUSY) != 0u);
+    TF_CHECK(pump_until_cycle(2u));
+    TF_CHECK_EQ(0xEEu, manager_map()[REG_EEPROM]);
+
+    /* No DS2431: the map must say so instead of keeping stale data. */
+    mock_reset();
+    (void)mock_add(MOCK_DS18B20, rom);
+    manager_init();
+    mock_set_busy_ticks(0);
+    TF_CHECK(wait_clean_cycle());
+    TF_CHECK(pump_until_cycle(1u));
+    TF_CHECK_EQ(0xFFu, manager_map()[REG_EEPROM_STATUS]);
+    TF_CHECK((manager_map()[REG_FLAGS] & FLAG_EEPROM_OK) == 0u);
+}
+
+static void test_selection_and_scratchpad(void)
+{
+    uint8_t seq0;
+
+    mock_reset();
+    (void)mock_add(MOCK_DS18B20, rom);
+    manager_init();
+    mock_set_busy_ticks(0);
+    TF_CHECK(wait_clean_cycle());
+    TF_CHECK(pump_until_cycle(1u));
+    seq0 = manager_map()[REG_SEQ];
+
+    TF_CHECK_EQ(0x50u, manager_map()[REG_SCRATCH]);
+    TF_CHECK_EQ(0x05u, manager_map()[REG_SCRATCH + 1u]);
+
+    /* Reach the commit step, then change the selection: the half-built
+     * snapshot must be rebuilt so scratchpad and REG_SELECTED agree. */
+    manager_poll();
+    TF_CHECK_EQ(MGR_CONVERT, manager_state_reg() & 0x0Fu);
+    TF_CHECK(pump_until_state(MGR_PUBLISH));
+    for (int i = 0; i < 12; i++) {
+        manager_poll();
+    }
+    TF_CHECK(manager_publish_busy());
+    TF_CHECK_EQ(1u, manager_cycle());
+
+    manager_select(1u);
+    manager_poll();
+    TF_CHECK_EQ(MGR_PUBLISH, manager_state_reg() & 0x0Fu);
+    TF_CHECK_EQ(1u, manager_cycle());
+
+    for (int i = 0; i < 13; i++) {
+        manager_poll();
+    }
+    TF_CHECK_EQ(MGR_WAIT, manager_state_reg() & 0x0Fu);
+    TF_CHECK_EQ(2u, manager_cycle());
+    TF_CHECK_EQ((uint8_t)(seq0 + 2u), manager_map()[REG_SEQ]);
+    TF_CHECK_EQ(1u, manager_map()[REG_SELECTED]);
+    for (uint32_t i = 0u; i < 9u; i++) {
+        TF_CHECK_EQ(0xFFu, manager_map()[REG_SCRATCH + i]);
+    }
+    TF_CHECK(map_crc_ok());
+
+    /* Back to a valid index: the scratchpad returns after the next read. */
+    manager_select(0u);
+    TF_CHECK(pump_until_cycle(3u));
+    TF_CHECK_EQ(0x50u, manager_map()[REG_SCRATCH]);
+    TF_CHECK(map_crc_ok());
+}
+
+static void test_clear_counters_command(void)
+{
+    mock_reset();
+    (void)mock_add(MOCK_DS18B20, rom);
+    manager_init();
+    mock_set_busy_ticks(0);
+    TF_CHECK(wait_clean_cycle());
+    TF_CHECK(pump_until_cycle(1u));
+    TF_CHECK_EQ(1u, manager_cycle());
+
+    manager_command(3u);
+    manager_poll();
+    TF_CHECK_EQ(0u, manager_cycle());
+    TF_CHECK_EQ(MGR_WAIT, manager_state_reg() & 0x0Fu);
+}
+
+static void test_watchdog_progress_clears_count(void)
+{
+    mock_reset();
+    (void)mock_add(MOCK_DS18B20, rom);
+    event_log_clear();
+    manager_init();
+    manager_command(5u);
+    manager_watchdog_set_scheduled(true);
+
+    /* A busy bus makes the forced stall a no-op. */
+    mock_set_active(true);
+    manager_force_stall();
+    TF_CHECK_EQ(MGR_SEARCH, manager_state_reg() & 0x0Fu);
+    mock_set_active(false);
+
+    manager_force_stall();
+    TF_CHECK(!manager_watchdog_poll(0u));
+    TF_CHECK(!manager_watchdog_poll(2000u));
+    TF_CHECK_EQ(1u, event_log_reset_count());
+    TF_CHECK_EQ(MGR_SEARCH, manager_state_reg() & 0x0Fu);
+
+    /* After a recovery, real progress clears the persistent reset counter. */
+    manager_poll();
+    TF_CHECK(!manager_watchdog_poll(2100u));
+    TF_CHECK_EQ(0u, event_log_reset_count());
 }
 
 void test_manager_run(void)
@@ -221,4 +504,11 @@ void test_manager_run(void)
     manager_command(CMD_CLEAR_LOG);
     TF_CHECK_EQ(0u, event_log_reset_count());
     TF_CHECK_EQ(0u, event_log_count());
+
+    test_natural_cycle();
+    test_cycle_pause_resume();
+    test_eeprom_cycle();
+    test_selection_and_scratchpad();
+    test_clear_counters_command();
+    test_watchdog_progress_clears_count();
 }

@@ -58,6 +58,32 @@ static void stop_frame(void)
     i2c_slave_poll();
 }
 
+static void fault_unlock(void)
+{
+    i2c_hw_mock_set_cycles(0u);
+    start_write();
+    write_register(REG_FAULT, FAULT_UNLOCK_KEY);
+    stop_frame();
+}
+
+static void fault_fire(uint8_t code)
+{
+    start_write();
+    write_register(REG_FAULT, code);
+    stop_frame();
+}
+
+/* A one-byte write frame sets the read pointer back to 0 without consuming a
+ * pending one-shot fault (those are only spent on transmitted bytes). */
+static void reset_reg_ptr(void)
+{
+    start_write();
+    i2c_hw_mock_set_dt(0u);
+    i2c_hw_mock_set_status(STS1_RDBF, 0u, 0x00000003u);
+    i2c_slave_poll();
+    stop_frame();
+}
+
 static void test_stop_address_order(void)
 {
     reset_all();
@@ -418,6 +444,143 @@ static void test_fault_abort(void)
     TF_CHECK_EQ(1u, i2c_slave_reg_byte(REG_DIAG_ABORT_POS));
 }
 
+static void test_fault_frame_counters(void)
+{
+    uint32_t base;
+
+    reset_all();
+    base = i2c_slave_reg_byte(REG_FRAMES);
+    fault_unlock();
+    fault_fire(FAULT_EXTRA_FRAME);
+    TF_CHECK_EQ((uint8_t)(base + 3u), i2c_slave_reg_byte(REG_FRAMES));
+    start_read();
+    TF_CHECK_EQ((uint8_t)(base + 4u), i2c_slave_reg_byte(REG_FRAMES));
+
+    reset_all();
+    base = i2c_slave_reg_byte(REG_FRAMES);
+    fault_unlock();
+    fault_fire(FAULT_DROP_FRAME);
+    TF_CHECK_EQ((uint8_t)(base + 2u), i2c_slave_reg_byte(REG_FRAMES));
+    start_read();
+    TF_CHECK_EQ((uint8_t)(base + 2u), i2c_slave_reg_byte(REG_FRAMES));
+}
+
+static void test_fault_skip_byte(void)
+{
+    reset_all();
+    fault_unlock();
+    fault_fire(FAULT_SKIP_BYTE);
+    reset_reg_ptr();
+    i2c_hw_mock_reset();
+    start_read();
+    TF_CHECK_EQ(MOCK_EVT_DT_WRITE, i2c_hw_mock_event(i2c_mock_event_count - 1u).type);
+    TF_CHECK_EQ(0x07u, i2c_hw_mock_event(i2c_mock_event_count - 1u).a);
+}
+
+static void test_fault_current(void)
+{
+    int strong = 0;
+
+    reset_all();
+    fault_unlock();
+    fault_fire(FAULT_CURRENT);
+    mock_reset();
+    start_read();
+    for (int i = 0; i < mock_event_count(); i++) {
+        const mock_event_t *ev = &mock_events()[i];
+
+        if (ev->kind == MOCK_EV_STRONG) {
+            strong++;
+            TF_CHECK_EQ(1u, ev->a);
+        }
+    }
+    TF_CHECK_EQ(1, strong);
+    stop_frame();
+    TF_CHECK_EQ(MOCK_EV_STRONG, mock_events()[mock_event_count() - 1].kind);
+    TF_CHECK_EQ(0u, mock_events()[mock_event_count() - 1].a);
+}
+
+static void test_fault_edges(void)
+{
+    int feeds = 0;
+
+    reset_all();
+    fault_unlock();
+    fault_fire(FAULT_EDGES);
+    mock_reset();
+    start_read();
+    for (int i = 0; i < mock_event_count(); i++) {
+        const mock_event_t *ev = &mock_events()[i];
+
+        if (ev->kind == MOCK_EV_FEED) {
+            feeds++;
+            TF_CHECK_EQ(64u, ev->a);
+        }
+    }
+    TF_CHECK_EQ(1, feeds);
+}
+
+static void test_fault_stall_delay(void)
+{
+    int delays = 0;
+
+    reset_all();
+    fault_unlock();
+    fault_fire(FAULT_STALL);
+    i2c_hw_mock_reset();
+    start_read();
+    for (int i = 0; i < 64; i++) {
+        i2c_hw_mock_set_status(STS1_TDBE, STS2_DIRF, 0x00000003u);
+        i2c_slave_poll();
+    }
+    for (uint32_t i = 0; i < i2c_mock_event_count; i++) {
+        if (i2c_hw_mock_event(i).type == MOCK_EVT_DELAY_US) {
+            delays++;
+            TF_CHECK_EQ(20u, i2c_hw_mock_event(i).a);
+        }
+    }
+    TF_CHECK_EQ(1, delays);
+}
+
+static void test_fault_mgr_stall(void)
+{
+    reset_all();
+    fault_unlock();
+    fault_fire(FAULT_MGR_STALL);
+    TF_CHECK_EQ(MGR_CONVERT, i2c_slave_reg_byte(REG_MGR) & 0x0Fu);
+    TF_CHECK(mock_busy());
+}
+
+static void test_fault_system_reset(void)
+{
+    reset_all();
+    event_log_clear();
+    fault_unlock();
+    fault_fire(FAULT_SYSTEM_RESET);
+    TF_CHECK(i2c_slave_reset_pending());
+    TF_CHECK(!i2c_slave_reset_pending());
+    TF_CHECK_EQ(1u, event_log_count());
+    TF_CHECK_EQ(EVENT_SYSTEM_RESET, event_log_byte(32u + 8u));
+}
+
+static void test_clear_stats_command(void)
+{
+    reset_all();
+    i2c_slave_note_manager_poll(2400u, 5u);
+    TF_CHECK_EQ(20u, i2c_slave_reg_byte(REG_MAX_STEP));
+    TF_CHECK_EQ(0u, i2c_slave_reg_byte(REG_MAX_STEP_H));
+    TF_CHECK_EQ(5u, i2c_slave_reg_byte(REG_MAX_STATE));
+
+    start_write();
+    write_register(REG_CMD, 7u);
+    stop_frame();
+    i2c_slave_dispatch_pending();
+    TF_CHECK_EQ(0u, i2c_slave_reg_byte(REG_MAX_STEP));
+    TF_CHECK_EQ(0u, i2c_slave_reg_byte(REG_MAX_STEP_H));
+    TF_CHECK_EQ(0u, i2c_slave_reg_byte(REG_MAX_STATE));
+    TF_CHECK_EQ(0u, i2c_slave_reg_byte(REG_STALL));
+}
+
 static void test_recovery_policy(void)
 {
     reset_all();
@@ -536,6 +699,14 @@ void test_i2c_slave_run(void)
     test_clear_command();
     test_fault_commit();
     test_fault_abort();
+    test_fault_frame_counters();
+    test_fault_skip_byte();
+    test_fault_current();
+    test_fault_edges();
+    test_fault_stall_delay();
+    test_fault_mgr_stall();
+    test_fault_system_reset();
+    test_clear_stats_command();
     test_recovery_policy();
     test_rtc_dispatch();
     test_reset_cause();

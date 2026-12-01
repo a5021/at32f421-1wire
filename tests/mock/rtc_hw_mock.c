@@ -7,12 +7,14 @@
 
 static rtc_civil_t civil;
 static bool hext_ok = true;
+static bool backup_write_ok = true;
 static uint32_t backup[4];
 static uint32_t elapsed_ms;
 
 void rtc_hw_mock_reset(void)
 {
     hext_ok = true;
+    backup_write_ok = true;
     backup[0] = 0u;
     backup[1] = 0u;
     backup[2] = 0u;
@@ -29,6 +31,11 @@ void rtc_hw_mock_reset(void)
 void rtc_hw_mock_set_hext(bool ok)
 {
     hext_ok = ok;
+}
+
+void rtc_hw_mock_set_backup_write_ok(bool ok)
+{
+    backup_write_ok = ok;
 }
 
 void rtc_hw_mock_set_civil(uint16_t year, uint8_t month, uint8_t day,
@@ -147,6 +154,9 @@ bool rtc_hw_backup_read(uint32_t *magic, uint32_t *epoch, uint32_t *flags,
 
 bool rtc_hw_backup_write(uint32_t epoch, uint32_t flags, uint32_t crc)
 {
+    if (!backup_write_ok) {
+        return false;
+    }
     backup[0] = RTC_MAGIC;
     backup[1] = epoch;
     backup[2] = flags;

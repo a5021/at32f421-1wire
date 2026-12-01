@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and run host tests
+        run: make test PYTHON=python3
+      - name: Run tests under ASan and UBSan
+        run: make test-asan PYTHON=python3
+      - name: Report line coverage
+        run: make coverage PYTHON=python3
+
+  bridge-viz:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Run dashboard unit tests
+        working-directory: tools/bridge-viz
+        run: npm test

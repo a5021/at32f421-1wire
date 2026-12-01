@@ -78,9 +78,18 @@ HOST_SRCS := \
 	src/ds18b20.c \
 	src/ds2431.c \
 	src/manager.c \
+	tests/test_aux_regs.c \
 	tests/test_manager.c
 HOST_CFLAGS := -std=c11 -O1 -g -Wall -Wextra -Wshadow -Wno-unused-parameter \
                -Isrc -Iapp -Itests -Itests/mock -Itools/rp2040-tester/src
+# The sanitizer runtimes are part of GCC on Linux and in CI; the MinGW build
+# here has no libasan/libubsan, so these targets are Linux-only.
+HOST_SAN_FLAGS := -fsanitize=address,undefined -fno-omit-frame-pointer \
+                  -fno-sanitize-recover=all
+COV_DIR := build/cov
+COV_CFLAGS := -std=c11 -O0 -g --coverage -Wall -Wextra -Wshadow \
+              -Wno-unused-parameter -Isrc -Iapp -Itests -Itests/mock \
+              -Itools/rp2040-tester/src
 
 # Flashing / debugging through CMSIS-DAP (WCH-Link) with pyOCD + Artery DFP.
 PYOCD        ?= pyocd
@@ -92,7 +101,8 @@ PYOCD_CONN   := --pack $(PACK) -t=$(PYOCD_TARGET) -u $(PROBE)
 OPENOCD      ?= tools/openocd-at32/openocd.exe
 OPENOCD_SCRIPTS_DIR ?= tools/openocd-at32/scripts
 
-.PHONY: all clean test size flash flash-stlink erase gdbserver debug demo
+.PHONY: all clean test test-asan coverage size flash flash-stlink erase \
+        gdbserver debug demo
 
 all: $(BUILD)/$(TARGET).elf $(BUILD)/$(TARGET).hex $(BUILD)/$(TARGET).bin
 
@@ -123,7 +133,21 @@ test: $(BUILD)/test_all $(BUILD)/test_ow_hal_hw
 	$(PYTHON) tools/check_regmap.py
 
 $(BUILD)/test_all: $(HOST_SRCS) | $(BUILD)
-	$(HOST_CC) $(HOST_CFLAGS) $(HOST_SRCS) -o $@
+	$(HOST_CC) $(HOST_CFLAGS) -Werror $(HOST_SRCS) -o $@
+
+test-asan: | $(BUILD)
+	$(HOST_CC) $(HOST_CFLAGS) $(HOST_SAN_FLAGS) $(HOST_SRCS) -o $(BUILD)/test_asan
+	$(BUILD)/test_asan
+
+coverage: | $(BUILD)
+	@rm -rf $(COV_DIR)
+	@mkdir -p $(COV_DIR)
+	$(HOST_CC) $(COV_CFLAGS) $(HOST_SRCS) -o $(COV_DIR)/test_all_cov
+	cd $(COV_DIR) && ./test_all_cov >/dev/null
+	@gcov -o $(COV_DIR) $(COV_DIR)/test_all_cov-*.gcno \
+	    | awk '/^File /{f=$$0; next} /^Lines executed/{if (f=="") next; sub("File ","",f); gsub(/[^A-Za-z0-9_.\/-]/,"",f); printf "%-28s %s %s\n", f, $$2, $$4; f=""}' \
+	    | sort
+	@rm -f *.gcov
 
 $(BUILD)/test_ow_hal_hw: tests/test_ow_hal_hw.c src/ow_hal.c tests/test.c | $(BUILD)
 	$(HOST_CC) $(HOST_CFLAGS) -Itests/ow_hal_hw $^ -o $@
