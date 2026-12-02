@@ -16,11 +16,20 @@ ifneq ($(DIAG_BUILD),0)
 DEFS     += -DDIAG_BUILD
 endif
 
-CFLAGS   := $(MCU) -std=gnu11 -O2 -g3 -flto -Wall -Wextra -Wshadow \
-            -ffunction-sections -fdata-sections $(INCLUDES) $(DEFS) -MMD -MP
+# Maximum optimization for the target: -O3 enables the aggressive inlining,
+# loop and IPA passes, and LTO must also be passed at link time together with
+# -O3 so the link-time recompilation uses the same level. The remaining flags
+# are size/ABI savings that no -O level enables implicitly.
+OPT      := -O3 -flto -ffunction-sections -fdata-sections \
+            -fomit-frame-pointer -fno-common -fno-ident \
+            -fno-unwind-tables -fno-asynchronous-unwind-tables \
+            -fno-stack-protector -fmerge-constants
+
+CFLAGS   := $(MCU) -std=gnu11 $(OPT) -g3 -Wall -Wextra -Wshadow \
+            $(INCLUDES) $(DEFS) -MMD -MP
 
 LDSCRIPT := vendor/at32f421/AT32F421x8_FLASH.ld
-LDFLAGS  := $(MCU) -flto -T$(LDSCRIPT) \
+LDFLAGS  := $(MCU) $(OPT) -T$(LDSCRIPT) \
             --specs=nano.specs --specs=nosys.specs \
             -Wl,--gc-sections -Wl,--print-memory-usage \
             -Wl,-Map=$(BUILD)/$(TARGET).map

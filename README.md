@@ -156,6 +156,13 @@ make DIAG_BUILD=1   # diagnostics: no I2C recovery, hardware WDT or manager watc
 make size
 ```
 
+Firmware targets build at `-O3` with link-time optimization: `-flto` is passed
+at both compile and link time, with the same `-O3` level at link so the LTO
+recompilation matches. Section GC, frame-pointer omission, no unwind tables,
+no stack protector and constant merging are enabled as well. The flag set is
+`OPT` in the Makefile and `OPT_FLAGS` in `cmake/arm-none-eabi.cmake`; keep them
+in sync. Host tests stay at `-O1` and the coverage build at `-O0`.
+
 CMake (same toolchain flags, `cmake/arm-none-eabi.cmake`):
 
 ```sh

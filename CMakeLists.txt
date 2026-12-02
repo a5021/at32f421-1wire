@@ -32,8 +32,7 @@ option(DIAG_BUILD "Disable I2C recovery, hardware WDT and manager watchdog for d
 if(DIAG_BUILD)
     target_compile_definitions(${PROJECT_NAME} PRIVATE DIAG_BUILD)
 endif()
-target_compile_options(${PROJECT_NAME} PRIVATE
-    -Wall -Wextra -Wshadow -ffunction-sections -fdata-sections)
+target_compile_options(${PROJECT_NAME} PRIVATE -Wall -Wextra -Wshadow)
 set_target_properties(${PROJECT_NAME} PROPERTIES
     SUFFIX ".elf"
     LINK_DEPENDS ${LDSCRIPT})

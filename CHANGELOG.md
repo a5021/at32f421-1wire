@@ -26,6 +26,13 @@
   the sanitizer build and the dashboard `npm test`.
 
 ### Changed
+- **Build:** firmware targets compile at `-O3` with LTO applied at link time in
+  both the Makefile and CMake; previously CMake had no LTO and the Make link
+  omitted the optimization level. The same flag set (`OPT` / `OPT_FLAGS`)
+  disables unwind tables, stack protector and ident strings and merges
+  constants. The production `.bin` grows from 20 220 to 28 520 bytes (43.5% of
+  flash) with unchanged RAM; `-funroll-loops` was measured at +3.4 KB and left
+  off because its speed benefit cannot be verified without hardware.
 - **Bridge:** the polled I2C slave state machine moved to `app/i2c_slave.c/h`
   behind the `app/i2c_hw.c` register adapter. BUSERR/ARLOST now abort before
   `TDBE`/`RDBF`, preventing a broken frame from clocking another byte.
