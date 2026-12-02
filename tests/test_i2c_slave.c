@@ -510,6 +510,21 @@ static void test_i2c_fault_event(void)
                                EVENT_LOG_RECORD_SIZE + 8u));
 }
 
+static void test_i2c_arlost_event(void)
+{
+    reset_all();
+    event_log_clear();
+    i2c_hw_mock_set_status(STS1_ADDRF | STS1_ARLOST, STS2_DIRF,
+                           0x00000003u);
+    i2c_slave_poll();
+    TF_CHECK((i2c_slave_reg_byte(REG_HEALTH) & HEALTH_ARLOST) != 0u);
+    aux_regs_poll();
+    TF_CHECK_EQ(1u, event_log_count());
+    TF_CHECK_EQ(EVENT_I2C_FAULT,
+                event_log_byte(32u + EVENT_LOG_CRITICAL_CAPACITY *
+                               EVENT_LOG_RECORD_SIZE + 8u));
+}
+
 static void test_fault_current(void)
 {
     int strong = 0;
@@ -737,6 +752,7 @@ void test_i2c_slave_run(void)
     test_fault_current();
     test_fault_current_clear();
     test_i2c_fault_event();
+    test_i2c_arlost_event();
     test_fault_edges();
     test_fault_stall_delay();
     test_fault_mgr_stall();
