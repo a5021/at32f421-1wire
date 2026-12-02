@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-11-30
+Updated: 2026-12-02
 
 ## Current build (register map 0x07)
 
@@ -45,7 +45,7 @@ transport rate.
 | `CMD_CLEAR_LOG` | PASS: deferred I2C-event queue is cleared with the journal |
 | manager stall diagnostics | PASS: host regression verifies sensor phase and TMR1/DMA records |
 | linker `.noinit` | PASS: NOLOAD segment has `FileSiz=0`; firmware `.bin` is 20220 bytes |
-| host tests | 635 checks, 0 failures; Python register-map check passes |
+| host tests | 954 + 116 checks, 0 failures; gcov line coverage 91.8-100%; Python register-map check passes |
 | CMake | production and `DIAG_BUILD=ON` firmware builds link |
 
 Fixes in this build:

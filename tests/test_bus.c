@@ -173,6 +173,19 @@ void test_bus_run(void)
         TF_CHECK_EQ(750000u, events[0].a);
     }
 
+    /* Packet builder guards: nothing is built for a NULL, empty or oversized
+     * request. */
+    {
+        uint8_t buf[2] = { 0x00, 0x00 };
+
+        mock_reset();
+        TF_CHECK_EQ(0u, ow_tx_build(0, 1u));
+        TF_CHECK_EQ(0u, ow_tx_build(buf, 0u));
+        TF_CHECK_EQ(0u, ow_tx_build(buf, (uint16_t)(OW_MAX_BYTES + 1u)));
+        ow_tx_reset();
+        TF_CHECK_EQ(0u, ow_tx_build(buf, 1u));
+    }
+
     /* A full-size 32-byte read. */
     {
         uint8_t dst[OW_MAX_BYTES];

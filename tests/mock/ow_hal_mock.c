@@ -375,13 +375,17 @@ static void queue_sp31(mock_dev_t *d)
     uint8_t f[13];
     uint8_t c[12];
     uint16_t crc;
+    uint8_t es = d->es;
 
+    if (d->sp_es_bad) {
+        es ^= 1u;
+    }
     f[0] = (uint8_t)(d->ta & 0xFFu);
     if (d->echo_bad) {
         f[0] ^= 0xFFu;
     }
     f[1] = (uint8_t)(d->ta >> 8);
-    f[2] = (uint8_t)((d->es & 0x07u) | (d->pf ? 0x20u : 0u));
+    f[2] = (uint8_t)((es & 0x07u) | (d->pf ? 0x20u : 0u));
     memcpy(&f[3], d->sp31, 8u);
 
     c[0] = 0xAAu;

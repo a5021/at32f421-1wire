@@ -82,6 +82,7 @@ HOST_SRCS := \
 	tests/test_manager.c
 HOST_CFLAGS := -std=c11 -O1 -g -Wall -Wextra -Wshadow -Wno-unused-parameter \
                -Isrc -Iapp -Itests -Itests/mock -Itools/rp2040-tester/src
+HOST_HDRS := $(wildcard tests/*.h tests/mock/*.h)
 # The sanitizer runtimes are part of GCC on Linux and in CI; the MinGW build
 # here has no libasan/libubsan, so these targets are Linux-only.
 HOST_SAN_FLAGS := -fsanitize=address,undefined -fno-omit-frame-pointer \
@@ -132,7 +133,7 @@ test: $(BUILD)/test_all $(BUILD)/test_ow_hal_hw
 	$(BUILD)/test_ow_hal_hw
 	$(PYTHON) tools/check_regmap.py
 
-$(BUILD)/test_all: $(HOST_SRCS) | $(BUILD)
+$(BUILD)/test_all: $(HOST_SRCS) $(HOST_HDRS) | $(BUILD)
 	$(HOST_CC) $(HOST_CFLAGS) -Werror $(HOST_SRCS) -o $@
 
 test-asan: | $(BUILD)
@@ -149,7 +150,8 @@ coverage: | $(BUILD)
 	    | sort
 	@rm -f *.gcov
 
-$(BUILD)/test_ow_hal_hw: tests/test_ow_hal_hw.c src/ow_hal.c tests/test.c | $(BUILD)
+$(BUILD)/test_ow_hal_hw: tests/test_ow_hal_hw.c src/ow_hal.c tests/test.c \
+                         $(HOST_HDRS) | $(BUILD)
 	$(HOST_CC) $(HOST_CFLAGS) -Itests/ow_hal_hw $^ -o $@
 
 flash: $(BUILD)/$(TARGET).elf

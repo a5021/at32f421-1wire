@@ -49,6 +49,12 @@ static void test_corrupt_blob_reformats(void)
     event_log_corrupt_byte(0u, 0x00u);
     TF_CHECK_EQ(0u, event_log_reset_count());
 
+    /* Setting the counter on an invalid blob reformats it first. */
+    event_log_set_reset_count(4u);
+    TF_CHECK_EQ(4u, event_log_reset_count());
+    TF_CHECK_EQ(header_crc_ref(), blob16(24u));
+    event_log_clear();
+
     event_log_add(EVENT_I2C_FAULT, 1u, 2u, 0u, 3u);
     TF_CHECK_EQ(1u, event_log_count());
     TF_CHECK_EQ('E', event_log_byte(0u));
@@ -105,6 +111,14 @@ static void test_init_reset_causes(void)
     event_log_init(HEALTH_SW_RESET);
     TF_CHECK_EQ(1u, event_log_count());
     TF_CHECK_EQ(EVENT_SW_RESET, event_log_byte(32u + 8u));
+    event_log_clear();
+
+    /* An invalid blob makes init reformat and log a fresh power-on record. */
+    event_log_corrupt_byte(0u, 0x00u);
+    event_log_init(0u);
+    TF_CHECK_EQ(1u, event_log_count());
+    TF_CHECK_EQ('E', event_log_byte(0u));
+    TF_CHECK_EQ(EVENT_POWER_ON, event_log_byte(32u + 8u));
     event_log_clear();
 }
 

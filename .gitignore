@@ -7,6 +7,9 @@ build-*/
 *.o
 *.d
 *.exe
+*.gcov
+*.gcda
+*.gcno
 tools/openocd-at32/
 __pycache__/
 *.pyc

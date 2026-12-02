@@ -195,4 +195,25 @@ void test_search_run(void)
     n = enumerate(roms, 8, &last, 0);
     TF_CHECK_EQ(8, n);
     TF_CHECK_EQ(OW_END, last);
+
+    /* NULL state is a parameter error, not a crash. */
+    ow_search_begin(0);
+    TF_CHECK_EQ(OW_PARAM, ow_search_poll(0));
+
+    /* A present bus that answers nothing ends the pass instead of spinning. */
+    mock_reset();
+    mock_set_presence(true);
+    n = enumerate(roms, 8, &last, 0);
+    TF_CHECK_EQ(0, n);
+    TF_CHECK_EQ(OW_END, last);
+
+    /* Busy passes defer the search without restarting or losing ROMs. */
+    mock_reset();
+    (void)mock_add(MOCK_DS18B20, one);
+    mock_set_busy_ticks(1);
+    n = enumerate(roms, 8, &last, &s);
+    mock_set_busy_ticks(0);
+    TF_CHECK_EQ(1, n);
+    TF_CHECK_EQ(OW_END, last);
+    TF_CHECK_MEM(one, roms[0], 8);
 }

@@ -204,6 +204,18 @@ void test_ds2431_run(void)
         TF_CHECK(!mock_strong());
     }
 
+    /* Scratchpad echo reports a different configuration -> rejected. */
+    mock_reset();
+    {
+        mock_dev_t *dev = mock_add(MOCK_DS2431, rom);
+
+        memset(data, 0x2E, sizeof(data));
+        dev->sp_es_bad = true;
+        ds2431_init(&d);
+        TF_CHECK_EQ(OW_CRC_ERROR, run_write(&d, 0, 0u, data));
+        TF_CHECK_EQ(0x00, dev->mem[0]);
+    }
+
     /* Partial-full flag set -> rejected before Copy. */
     mock_reset();
     {
@@ -264,6 +276,7 @@ void test_ds2431_run(void)
     TF_CHECK(!ds2431_write_start(&d, 0, 1020u, data));
     TF_CHECK_EQ(OW_PARAM, ds2431_read_poll(0));
     TF_CHECK_EQ(OW_PARAM, ds2431_write_poll(0));
+    ds2431_init(0);
 
     /* A start while the bus is active is rejected. */
     mock_set_active(true);
@@ -291,6 +304,70 @@ void test_ds2431_run(void)
         }
         TF_CHECK_EQ(0x42, mock_dev(0)->mem[0x20]);
     }
+
+    /* Busy passes defer each phase instead of losing the sequence. */
+    mock_reset();
+    {
+        (void)mock_add(MOCK_DS2431, rom);
+
+        memset(data, 0x2A, sizeof(data));
+        ds2431_init(&d);
+        mock_set_busy_ticks(1);
+        TF_CHECK_EQ(OW_OK, run_write(&d, 0, 0x18u, data));
+        mock_set_busy_ticks(0);
+        TF_CHECK_MEM(data, mock_dev(0)->mem + 0x18, 8);
+    }
+
+    /* Presence lost before the scratchpad read: no copy, error. */
+    mock_reset();
+    {
+        (void)mock_add(MOCK_DS2431, rom);
+
+        memset(data, 0x3B, sizeof(data));
+        ds2431_init(&d);
+        mock_set_presence_drop_at_reset(2);
+        TF_CHECK_EQ(OW_NO_PRESENCE, run_write(&d, 0, 0u, data));
+        TF_CHECK_EQ(0x00, mock_dev(0)->mem[0]);
+        TF_CHECK(!mock_strong());
+    }
+
+    /* Presence lost before Copy Scratchpad: the block stays unchanged. */
+    mock_reset();
+    {
+        (void)mock_add(MOCK_DS2431, rom);
+
+        memset(data, 0x4C, sizeof(data));
+        ds2431_init(&d);
+        mock_set_presence_drop_at_reset(3);
+        TF_CHECK_EQ(OW_NO_PRESENCE, run_write(&d, 0, 0u, data));
+        TF_CHECK_EQ(0x00, mock_dev(0)->mem[0]);
+    }
+
+    /* A short scratchpad read reports a bus error, not a CRC error. */
+    mock_reset();
+    {
+        (void)mock_add(MOCK_DS2431, rom);
+
+        memset(data, 0x5D, sizeof(data));
+        ds2431_init(&d);
+        mock_set_read_shortfall(8);
+        TF_CHECK_EQ(OW_BUS_ERROR, run_write(&d, 0, 0u, data));
+        mock_set_read_shortfall(0);
+        TF_CHECK_EQ(0x00, mock_dev(0)->mem[0]);
+    }
+
+    /* A fire refused because the engine went busy fails the read. */
+    mock_reset();
+    (void)mock_add(MOCK_DS2431, rom);
+    ds2431_init(&d);
+    TF_CHECK(ds2431_read_start(&d, 0, 0u, buf, 8u));
+    TF_CHECK_EQ(OW_BUSY, ds2431_read_poll(&d));
+    TF_CHECK_EQ(OW_BUSY, ds2431_read_poll(&d));
+    TF_CHECK_EQ(OW_BUSY, ds2431_read_poll(&d));
+    mock_set_active(true);
+    TF_CHECK_EQ(OW_PARAM, ds2431_read_poll(&d));
+    mock_set_active(false);
+    TF_CHECK_EQ(OW_PARAM, ds2431_read_poll(&d));
 
     /* Round-trip every 8-byte block with deterministic data. */
     {

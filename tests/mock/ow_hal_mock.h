@@ -59,6 +59,7 @@ typedef struct {
     uint8_t status;
     bool    force_status_bad;
     bool    echo_bad;
+    bool    sp_es_bad;
     bool    sp_frame_crc_bad;
 } mock_dev_t;
 

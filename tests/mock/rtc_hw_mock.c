@@ -7,6 +7,7 @@
 
 static rtc_civil_t civil;
 static bool hext_ok = true;
+static bool civil_set_ok = true;
 static bool backup_write_ok = true;
 static uint32_t backup[4];
 static uint32_t elapsed_ms;
@@ -14,6 +15,7 @@ static uint32_t elapsed_ms;
 void rtc_hw_mock_reset(void)
 {
     hext_ok = true;
+    civil_set_ok = true;
     backup_write_ok = true;
     backup[0] = 0u;
     backup[1] = 0u;
@@ -31,6 +33,11 @@ void rtc_hw_mock_reset(void)
 void rtc_hw_mock_set_hext(bool ok)
 {
     hext_ok = ok;
+}
+
+void rtc_hw_mock_set_civil_ok(bool ok)
+{
+    civil_set_ok = ok;
 }
 
 void rtc_hw_mock_set_backup_write_ok(bool ok)
@@ -131,7 +138,7 @@ bool rtc_hw_read(rtc_civil_t *out)
 
 bool rtc_hw_set(const rtc_civil_t *value)
 {
-    if (!hext_ok || (value == 0)) {
+    if (!hext_ok || !civil_set_ok || (value == 0)) {
         return false;
     }
     civil = *value;

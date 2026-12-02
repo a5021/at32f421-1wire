@@ -3,14 +3,22 @@
 ## Unreleased
 
 ### Tests
+- Driver and manager tests now reach every phase's `OW_BUSY` deferral, the
+  fire-refusal (`OW_PARAM`) path after a fake active engine, and the terminal
+  failure branches: DS18B20 convert/read/temperature/power-supply errors,
+  DS2431 scratchpad CRC mismatch, presence loss before scratchpad read and
+  Copy, short reads, RTC backup/civil write failures and impossible calendar
+  dates, publish gated on I2C activity, unknown manager states, watchdog idle
+  progress and journal reformat-on-corruption. 954 + 116 checks; gcov line
+  coverage is 94.2% (`manager.c`), 94.2% (`i2c_slave.c`), 95.3%
+  (`ds18b20.c`), 91.8% (`ds2431.c`), 96.6% (`onewire.c`), 99.4%
+  (`event_log.c`) and 100% (`rtc.c`, `ow_crc.c`, `aux_regs.c`).
 - Host suite expanded: complete manager cycles with map CRC and sequence
   checks, pause/resume, counters-clear and EEPROM-reread commands, selection
   rebuild mid-publish, injected faults 3-8/10/11 and the CMD 7 diagnostics
   reset; corrupt-journal recovery verified against an independent header CRC;
   RTC set failures (HEXT off, backup write); new `tests/test_aux_regs.c` for
-  RTC staging, log-window paging and deferred-event coalescing. 833 + 116
-  checks; gcov line coverage is 90.8% for `manager.c`, 94.2% for
-  `i2c_slave.c` and 100% for `aux_regs.c`.
+  RTC staging, log-window paging and deferred-event coalescing.
 - `make test-asan` (ASan + UBSan, Linux/CI) and `make coverage` (gcov)
   targets; `make test` compiles the host suite with `-Werror`.
 - `tools/check_regmap.py` now also checks `tools/bridge-viz/js/regmap.js`,
@@ -80,7 +88,7 @@
 - **Tests:** I2C host coverage now exercises STOPF+ADDR7F order, repeated START,
   NACK lifetime/position, STOP gating, error priority, write policy, deferred
   speed/dispatch, latch abort, fault unlock/commit/abort, stretch release,
-  recovery, reset cause and frame timeout (635 checks).
+  recovery, reset cause and frame timeout.
 - **Tests:** HAL request tests cover reset/read/write/wait slot counts and the
   DMA pulse terminator. STOPF trace verification covered 500 writes plus 500
   reads with correct STOP/NACK placement.

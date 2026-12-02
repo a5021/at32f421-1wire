@@ -106,6 +106,17 @@ void test_rtc_run(void)
     TF_CHECK((rtc_status() & RTC_STATUS_ERROR) == 0u);
     TF_CHECK((rtc_status() & RTC_STATUS_SET) != 0u);
 
+    /* A failed calendar write rejects the set the same way. */
+    rtc_hw_mock_reset();
+    rtc_init();
+    rtc_hw_mock_set_civil_ok(false);
+    TF_CHECK(!rtc_set_time(1700000000u));
+    TF_CHECK((rtc_status() & RTC_STATUS_ERROR) != 0u);
+    TF_CHECK((rtc_status() & RTC_STATUS_SET) == 0u);
+    rtc_hw_mock_set_civil_ok(true);
+    TF_CHECK(rtc_set_time(1700000000u));
+    TF_CHECK((rtc_status() & RTC_STATUS_SET) != 0u);
+
     rtc_snapshot(0);
     TF_CHECK((rtc_status() & RTC_STATUS_SET) != 0u);
 }

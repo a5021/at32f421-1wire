@@ -36,6 +36,17 @@ static ow_status_t spin_temp(ds18b20_t *d, int16_t *raw)
     return st;
 }
 
+static ow_status_t spin_power(ds18b20_t *d, bool *parasite)
+{
+    int guard = 400;
+    ow_status_t st;
+
+    while (((st = ds18b20_power_supply_poll(d, parasite)) == OW_BUSY) &&
+           (guard-- > 0)) {
+    }
+    return st;
+}
+
 void test_ds18b20_run(void)
 {
     ds18b20_t d;
@@ -93,6 +104,13 @@ void test_ds18b20_run(void)
     TF_CHECK(!mock_strong());
     /* The failure is sticky: a later poll must repeat it, not report OW_OK. */
     TF_CHECK_EQ(OW_NO_PRESENCE, ds18b20_convert_poll(&d));
+    TF_CHECK_EQ(OW_NO_PRESENCE, ds18b20_read_poll(&d));
+
+    /* Read Scratchpad with no device must not report stale data. */
+    mock_reset();
+    ds18b20_init(&d, true);
+    TF_CHECK(ds18b20_read_start(&d, 0));
+    TF_CHECK_EQ(OW_NO_PRESENCE, spin_read(&d));
     TF_CHECK_EQ(OW_NO_PRESENCE, ds18b20_read_poll(&d));
 
     /* Full temperature cycle, +25.0625 C. */
@@ -228,6 +246,117 @@ void test_ds18b20_run(void)
         TF_CHECK_EQ(OW_OK, spin_temp(&d, &raw));
         TF_CHECK_EQ(0x0550, raw);
     }
+
+    /* Busy passes must be reported, not skipped: one busy tick per hardware
+     * pass drives every phase through its OW_BUSY return once. */
+    mock_reset();
+    {
+        (void)mock_add(MOCK_DS18B20, rom);
+        ds18b20_init(&d, true);
+        mock_set_busy_ticks(1);
+        ds18b20_convert_start(&d, 0);
+        TF_CHECK_EQ(OW_OK, spin_convert(&d));
+        mock_set_busy_ticks(1);
+        ds18b20_read_start(&d, 0);
+        TF_CHECK_EQ(OW_OK, spin_read(&d));
+        mock_set_busy_ticks(1);
+        ds18b20_temp_start(&d, 0);
+        TF_CHECK_EQ(OW_OK, spin_temp(&d, 0));
+        mock_set_busy_ticks(0);
+    }
+
+    /* A fire refused because the engine went busy fails the operation without
+     * leaving the parasitic strong pull-up engaged. */
+    mock_reset();
+    (void)mock_add(MOCK_DS18B20, rom);
+    ds18b20_init(&d, true);
+    TF_CHECK(ds18b20_convert_start(&d, 0));
+    TF_CHECK_EQ(OW_BUSY, ds18b20_convert_poll(&d));
+    TF_CHECK_EQ(OW_BUSY, ds18b20_convert_poll(&d));
+    mock_set_active(true);
+    TF_CHECK_EQ(OW_PARAM, ds18b20_convert_poll(&d));
+    mock_set_active(false);
+    TF_CHECK(!mock_strong());
+    TF_CHECK_EQ(OW_PARAM, ds18b20_convert_poll(&d));
+
+    /* Same refusal on the read and power-supply paths. */
+    mock_reset();
+    (void)mock_add(MOCK_DS18B20, rom);
+    ds18b20_init(&d, true);
+    TF_CHECK(ds18b20_read_start(&d, 0));
+    TF_CHECK_EQ(OW_BUSY, ds18b20_read_poll(&d));
+    TF_CHECK_EQ(OW_BUSY, ds18b20_read_poll(&d));
+    mock_set_active(true);
+    TF_CHECK_EQ(OW_PARAM, ds18b20_read_poll(&d));
+    mock_set_active(false);
+    TF_CHECK_EQ(OW_PARAM, ds18b20_read_poll(&d));
+
+    mock_reset();
+    (void)mock_add(MOCK_DS18B20, rom);
+    ds18b20_init(&d, true);
+    TF_CHECK(ds18b20_power_supply_start(&d, 0));
+    TF_CHECK_EQ(OW_BUSY, ds18b20_power_supply_poll(&d, 0));
+    TF_CHECK_EQ(OW_BUSY, ds18b20_power_supply_poll(&d, 0));
+    mock_set_active(true);
+    TF_CHECK_EQ(OW_PARAM, ds18b20_power_supply_poll(&d, 0));
+    mock_set_active(false);
+    TF_CHECK_EQ(OW_PARAM, ds18b20_power_supply_poll(&d, 0));
+
+    /* Read Power Supply: external power answers 1, the wired-AND of a parasite
+     * bus answers 0.  Busy ticks cover the deferred phases as well. */
+    mock_reset();
+    {
+        mock_dev_t *dev = mock_add(MOCK_DS18B20, rom);
+        bool parasite = true;
+
+        dev->parasite = false;
+        ds18b20_init(&d, false);
+        mock_set_busy_ticks(1);
+        TF_CHECK(ds18b20_power_supply_start(&d, rom));
+        TF_CHECK(d.match_rom);
+        TF_CHECK_MEM(rom, d.rom, 8);
+        TF_CHECK_EQ(OW_OK, spin_power(&d, &parasite));
+        mock_set_busy_ticks(0);
+        TF_CHECK(!parasite);
+        {
+            int n = 0;
+            const uint8_t *tx = mock_last_tx(&n);
+
+            TF_CHECK_EQ(10, n);
+            TF_CHECK_EQ(0x55, tx[0]);
+            TF_CHECK_MEM(rom, &tx[1], 8);
+            TF_CHECK_EQ(0xB4, tx[9]);
+        }
+    }
+
+    mock_reset();
+    {
+        (void)mock_add(MOCK_DS18B20, rom);
+        bool parasite = false;
+
+        ds18b20_init(&d, true);
+        TF_CHECK(ds18b20_power_supply_start(&d, 0));
+        TF_CHECK_EQ(OW_OK, spin_power(&d, &parasite));
+        TF_CHECK(parasite);
+        TF_CHECK_EQ(OW_OK, ds18b20_power_supply_poll(&d, 0));
+    }
+
+    /* Missing presence and parameter guards for Read Power Supply. */
+    mock_reset();
+    ds18b20_init(&d, true);
+    TF_CHECK(ds18b20_power_supply_start(&d, 0));
+    TF_CHECK_EQ(OW_NO_PRESENCE, spin_power(&d, 0));
+    TF_CHECK_EQ(OW_NO_PRESENCE, ds18b20_power_supply_poll(&d, 0));
+
+    mock_reset();
+    (void)mock_add(MOCK_DS18B20, rom);
+    ds18b20_init(&d, true);
+    mock_set_active(true);
+    TF_CHECK(!ds18b20_power_supply_start(&d, 0));
+    mock_set_active(false);
+    mock_set_busy_ticks(0);
+    TF_CHECK_EQ(OW_PARAM, ds18b20_power_supply_poll(0, 0));
+    TF_CHECK(!ds18b20_power_supply_start(0, 0));
 
     /* NULL handling. */
     TF_CHECK_EQ(OW_PARAM, ds18b20_convert_poll(0));

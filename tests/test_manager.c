@@ -13,6 +13,15 @@ static const uint8_t eep_rom[8] = {
     0x2D, 0xF8, 0x47, 0x60, 0x26, 0x00, 0x00, 0x69
 };
 
+/* Strong replacement for the weak stub in manager.c so the publish gate can
+ * be exercised. */
+static bool i2c_busy_stub;
+
+bool manager_i2c_busy(void)
+{
+    return i2c_busy_stub;
+}
+
 /* Independent map CRC-16/CCITT-FALSE over the same skip ranges the firmware
  * and the RP2040 tester use.  It is written from the protocol spec, so a bug
  * in manager.c's table or ranges shows up as a mismatch. */
@@ -314,6 +323,161 @@ static void test_clear_counters_command(void)
     TF_CHECK_EQ(MGR_WAIT, manager_state_reg() & 0x0Fu);
 }
 
+static void test_read_crc_error_cycle(void)
+{
+    mock_reset();
+    {
+        mock_dev_t *dev = mock_add(MOCK_DS18B20, rom);
+
+        dev->sp_crc_bad = true;
+    }
+    manager_init();
+    mock_set_busy_ticks(0);
+    TF_CHECK(wait_clean_cycle());
+    TF_CHECK(pump_until_cycle(1u));
+
+    TF_CHECK_EQ(0x00u, manager_map()[REG_TEMP]);
+    TF_CHECK_EQ(0x80u, manager_map()[REG_TEMP + 1u]);
+    TF_CHECK_EQ((uint8_t)OW_CRC_ERROR, manager_map()[REG_TEMP_STATUS]);
+    TF_CHECK_EQ((uint8_t)OW_CRC_ERROR, manager_map()[REG_ERROR]);
+    TF_CHECK((manager_map()[REG_FLAGS] & FLAG_TEMP_ERROR) != 0u);
+    TF_CHECK((manager_map()[REG_FLAGS] & FLAG_SNAPSHOT) != 0u);
+    TF_CHECK(map_crc_ok());
+}
+
+static void test_convert_failure_cycle(void)
+{
+    mock_reset();
+    (void)mock_add(MOCK_DS18B20, rom);
+    manager_init();
+    mock_set_busy_ticks(0);
+    TF_CHECK(wait_clean_cycle());
+    manager_command(1u);
+    TF_CHECK(pump_until_state(MGR_CONVERT));
+
+    /* The part vanishes between Read Power Supply and Convert T. */
+    mock_set_presence(false);
+    TF_CHECK(pump_until_cycle(1u));
+
+    TF_CHECK_EQ(0x00u, manager_map()[REG_TEMP]);
+    TF_CHECK_EQ(0x80u, manager_map()[REG_TEMP + 1u]);
+    TF_CHECK_EQ(0xFFu, manager_map()[REG_TEMP_STATUS]);
+    TF_CHECK_EQ((uint8_t)OW_NO_PRESENCE, manager_map()[REG_ERROR]);
+    TF_CHECK((manager_map()[REG_FLAGS] & FLAG_TEMP_ERROR) != 0u);
+    mock_set_presence(true);
+}
+
+static void test_power_supply_failure_fallback(void)
+{
+    mock_reset();
+    (void)mock_add(MOCK_DS18B20, rom);
+    manager_init();
+    mock_set_busy_ticks(0);
+    TF_CHECK(wait_clean_cycle());
+    manager_command(1u);
+    TF_CHECK(pump_until_state(MGR_POWER));
+
+    /* A short read makes Read Power Supply fail; the manager must assume
+     * parasite power and carry on.  The scratchpad read then fails too. */
+    mock_set_read_shortfall(8);
+    TF_CHECK(pump_until_cycle(1u));
+    mock_set_read_shortfall(0);
+
+    TF_CHECK((manager_map()[REG_FLAGS] & FLAG_BUS_PARASITE) != 0u);
+    TF_CHECK((manager_map()[REG_FLAGS] & FLAG_TEMP_ERROR) != 0u);
+    TF_CHECK_EQ((uint8_t)OW_BUS_ERROR, manager_map()[REG_TEMP_STATUS]);
+    TF_CHECK_EQ(0x80u, manager_map()[REG_TEMP + 1u]);
+    TF_CHECK(map_crc_ok());
+}
+
+static void test_publish_waits_for_i2c(void)
+{
+    mock_reset();
+    (void)mock_add(MOCK_DS18B20, rom);
+    manager_init();
+    mock_set_busy_ticks(0);
+    TF_CHECK(wait_clean_cycle());
+    TF_CHECK(pump_until_state(MGR_PUBLISH));
+
+    /* An I2C transaction in flight freezes the publish without losing it. */
+    i2c_busy_stub = true;
+    for (int i = 0; i < 8; i++) {
+        manager_poll();
+    }
+    TF_CHECK_EQ(MGR_PUBLISH, manager_state_reg() & 0x0Fu);
+    TF_CHECK_EQ(0u, manager_cycle());
+    TF_CHECK(!manager_publish_busy());
+
+    i2c_busy_stub = false;
+    TF_CHECK(pump_until_cycle(1u));
+}
+
+static void test_unknown_state_recovers(void)
+{
+    mock_reset();
+    manager_init();
+    manager_set_state_for_test(77u);
+    manager_poll();
+    TF_CHECK_EQ(MGR_SEARCH, manager_state_reg() & 0x0Fu);
+}
+
+static void test_wait_delay_defers(void)
+{
+    mock_reset();
+    manager_init();
+    manager_set_state_for_test(MGR_WAIT);
+    mock_set_busy_ticks(1);
+    ow_delay_start(1u);
+    manager_poll();
+    TF_CHECK_EQ(MGR_WAIT, manager_state_reg() & 0x0Fu);
+
+    mock_set_busy_ticks(0);
+    manager_poll();
+    TF_CHECK((manager_state_reg() & 0x0Fu) != MGR_WAIT);
+}
+
+static void test_busy_guards_defer(void)
+{
+    uint16_t target;
+
+    mock_reset();
+    (void)mock_add(MOCK_DS18B20, rom);
+    manager_init();
+    mock_set_busy_ticks(0);
+    target = (uint16_t)(manager_cycle() + 1u);
+
+    /* A start while the engine is busy must be retried, not dropped. */
+    manager_set_state_for_test(MGR_POWER);
+    mock_set_active(true);
+    manager_poll();
+    TF_CHECK_EQ(MGR_POWER, manager_state_reg() & 0x0Fu);
+    mock_set_active(false);
+
+    manager_poll();                     /* arms Read Power Supply */
+    TF_CHECK(pump_until_state(MGR_CONVERT));
+    mock_set_active(true);
+    manager_poll();                     /* Convert T waits for the bus */
+    TF_CHECK_EQ(MGR_CONVERT, manager_state_reg() & 0x0Fu);
+    mock_set_active(false);
+
+    TF_CHECK(pump_until_cycle(target));
+}
+
+static void test_watchdog_idle_wait(void)
+{
+    mock_reset();
+    (void)mock_add(MOCK_DS18B20, rom);
+    event_log_clear();
+    manager_init();
+    mock_set_busy_ticks(0);
+    TF_CHECK(!manager_watchdog_poll(0u));
+
+    TF_CHECK(pump_until_state(MGR_WAIT));
+    TF_CHECK(!manager_watchdog_poll(1000u));
+    TF_CHECK(!manager_watchdog_poll(5000u));
+    TF_CHECK_EQ(0u, event_log_reset_count());
+}
+
 static void test_watchdog_progress_clears_count(void)
 {
     mock_reset();
@@ -510,5 +674,13 @@ void test_manager_run(void)
     test_eeprom_cycle();
     test_selection_and_scratchpad();
     test_clear_counters_command();
+    test_read_crc_error_cycle();
+    test_convert_failure_cycle();
+    test_power_supply_failure_fallback();
+    test_publish_waits_for_i2c();
+    test_unknown_state_recovers();
+    test_wait_delay_defers();
+    test_busy_guards_defer();
+    test_watchdog_idle_wait();
     test_watchdog_progress_clears_count();
 }
