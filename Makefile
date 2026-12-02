@@ -160,8 +160,8 @@ coverage: | $(BUILD)
 	@rm -f *.gcov
 
 $(BUILD)/test_ow_hal_hw: tests/test_ow_hal_hw.c src/ow_hal.c tests/test.c \
-                         $(HOST_HDRS) | $(BUILD)
-	$(HOST_CC) $(HOST_CFLAGS) -Itests/ow_hal_hw $^ -o $@
+                         $(HOST_HDRS) tests/ow_hal_hw/at32f421.h | $(BUILD)
+	$(HOST_CC) $(HOST_CFLAGS) -Wno-pointer-to-int-cast -Itests/ow_hal_hw $^ -o $@
 
 flash: $(BUILD)/$(TARGET).elf
 	$(PYOCD) flash $(PYOCD_CONN) -f 1M -e auto $<

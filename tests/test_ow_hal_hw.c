@@ -91,6 +91,92 @@ static void test_init(void)
     TF_CHECK(!ow_hal_busy());
 }
 
+static void test_edge_cases(void)
+{
+    static volatile uint8_t dst[1];
+
+    reset_hw();
+    ow_hal_feed(0, 1u);
+    TF_CHECK(!ow_hal_busy());
+    TF_CHECK_EQ(C3EN, test_tmr1.cctrl);
+    TF_CHECK_EQ(0, test_dma1_ch3.ctrl);
+
+    reset_hw();
+    ow_hal_feed((const uint8_t[]){ 1u, 0u }, 0u);
+    TF_CHECK(!ow_hal_busy());
+    TF_CHECK_EQ(0, test_dma1_ch3.ctrl);
+
+    reset_hw();
+    ow_hal_feed((const uint8_t[]){ 1u, 0u }, OW_MAX_SLOTS + 1u);
+    TF_CHECK(!ow_hal_busy());
+    TF_CHECK_EQ(0, test_dma1_ch3.ctrl);
+
+    reset_hw();
+    ow_hal_read(0, 1u);
+    TF_CHECK(!ow_hal_busy());
+    TF_CHECK_EQ(0, test_dma1_ch4.dtcnt);
+    TF_CHECK_EQ(C3EN, test_tmr1.cctrl);
+
+    reset_hw();
+    ow_hal_read(dst, 0u);
+    TF_CHECK(!ow_hal_busy());
+    TF_CHECK_EQ(0, test_dma1_ch4.dtcnt);
+
+    reset_hw();
+    ow_hal_read(dst, OW_MAX_SLOTS + 1u);
+    TF_CHECK(!ow_hal_busy());
+    TF_CHECK_EQ(0, test_dma1_ch4.dtcnt);
+
+    reset_hw();
+    ow_hal_read_pair(0);
+    TF_CHECK(!ow_hal_busy());
+    TF_CHECK_EQ(0, test_dma1_ch4.dtcnt);
+
+    reset_hw();
+    TF_CHECK(ow_hal_done());
+    TF_CHECK(!ow_hal_busy());
+
+    test_dma1_ch4.dtcnt = 7u;
+    TF_CHECK_EQ(0, ow_hal_captured(0u));
+}
+
+static void test_done_and_cancel(void)
+{
+    static volatile uint8_t dst[1];
+
+    reset_hw();
+    ow_hal_read(dst, 1u);
+    test_tmr1.ists = 0u;
+    TF_CHECK(!ow_hal_done());
+    TF_CHECK(ow_hal_busy());
+    TF_CHECK_EQ(0, test_tmr1.ists);
+    test_tmr1.ists = 1u;
+    TF_CHECK(ow_hal_done());
+    TF_CHECK_EQ(0, test_tmr1.ists);
+    TF_CHECK(!ow_hal_busy());
+    TF_CHECK(ow_hal_done());
+
+    reset_hw();
+    ow_hal_feed((const uint8_t[]){ 5u, 0u }, 1u);
+    ow_hal_strong_pullup(true);
+    TF_CHECK(!(test_gpioa.omode & OW_PIN_MASK));
+    TF_CHECK_EQ(0, test_tmr1.c3dt);
+    TF_CHECK((test_tmr1.cctrl & C3EN) != 0);
+    ow_hal_strong_pullup(false);
+    TF_CHECK(test_gpioa.omode & OW_PIN_MASK);
+    TF_CHECK((test_tmr1.cctrl & C3EN) != 0);
+    TF_CHECK(ow_hal_busy());
+
+    reset_hw();
+    ow_hal_feed((const uint8_t[]){ 5u, 0u }, 1u);
+    ow_hal_cancel();
+    TF_CHECK(!ow_hal_busy());
+    TF_CHECK(test_gpioa.omode & OW_PIN_MASK);
+    TF_CHECK_EQ(C3EN, test_tmr1.cctrl);
+    TF_CHECK_EQ(0, test_tmr1.iden);
+    TF_CHECK_EQ(0, test_dma1_ch3.ctrl);
+}
+
 static void test_feed(void)
 {
     static volatile uint8_t pulses[9];
@@ -263,9 +349,11 @@ static void test_pullup_and_snapshot(void)
 int main(void)
 {
     TF_RUN(test_init);
+    TF_RUN(test_edge_cases);
     TF_RUN(test_feed);
     TF_RUN(test_capture);
     TF_RUN(test_reset_done_cancel);
+    TF_RUN(test_done_and_cancel);
     TF_RUN(test_wait);
     TF_RUN(test_pullup_and_snapshot);
     return tf_summary();
