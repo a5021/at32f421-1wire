@@ -24,6 +24,9 @@
 - `tools/check_regmap.py` now also checks `tools/bridge-viz/js/regmap.js`,
   including the FLAG/HEALTH bit tables. GitHub Actions runs the host tests,
   the sanitizer build and the dashboard `npm test`.
+- CI also builds the firmware with Make and CMake, production and
+  `DIAG_BUILD=ON`, in a dedicated job. Arm GNU Toolchain 15.2.rel1 is
+  restored from `actions/cache` and downloaded only when the cache is cold.
 
 ### Changed
 - **Build:** firmware targets compile at `-O3` with LTO applied at link time in
@@ -135,6 +138,9 @@
   the measurement cannot corrupt itself.
 
 ### Fixed
+- **Tests:** the encode test declared an 8-byte buffer but passed
+  `OW_MAX_BYTES` (32) to `ow_write_start()`, a stack-buffer-overflow that ASan
+  reported on the first sanitizer CI run. The buffer is now `OW_MAX_BYTES`.
 - **Build:** CMake now includes `src/manager.c`; a clean out-of-tree firmware
   build links successfully.
 - **1-Wire search:** loss of presence after at least one valid ROM returns

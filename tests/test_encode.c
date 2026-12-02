@@ -13,7 +13,7 @@ static const uint8_t *finish_write(void)
 
 void test_encode_run(void)
 {
-    uint8_t data[8];
+    uint8_t data[OW_MAX_BYTES] = {0};
     const uint8_t *pulses;
     int i;
 

@@ -37,8 +37,11 @@ cd tools/bridge-viz && npm test
 
 ### Continuous integration
 
-`.github/workflows/ci.yml` runs the host tests, the sanitizer build and the
-dashboard tests on every push and pull request.
+`.github/workflows/ci.yml` runs the host tests, the sanitizer build, the
+dashboard tests, and firmware builds with both Make and CMake (production and
+`DIAG_BUILD`) on every push and pull request. The firmware job restores the
+pinned Arm GNU toolchain from the Actions cache and downloads it only when the
+cache is cold.
 
 ## Flashing
 
