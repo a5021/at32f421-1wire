@@ -477,6 +477,24 @@ static void test_fault_skip_byte(void)
     TF_CHECK_EQ(0x07u, i2c_hw_mock_event(i2c_mock_event_count - 1u).a);
 }
 
+static void test_fault_current_clear(void)
+{
+    reset_all();
+    fault_unlock();
+    fault_fire(FAULT_CURRENT);
+    mock_reset();
+    start_read();
+    stop_frame();
+
+    start_write();
+    write_register(REG_CMD, 3u);
+    stop_frame();
+    i2c_slave_dispatch_pending();
+
+    TF_CHECK_EQ(0u, i2c_slave_reg_byte(REG_HEALTH));
+    TF_CHECK(!mock_strong());
+}
+
 static void test_fault_current(void)
 {
     int strong = 0;
@@ -702,6 +720,7 @@ void test_i2c_slave_run(void)
     test_fault_frame_counters();
     test_fault_skip_byte();
     test_fault_current();
+    test_fault_current_clear();
     test_fault_edges();
     test_fault_stall_delay();
     test_fault_mgr_stall();
