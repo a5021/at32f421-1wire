@@ -1,7 +1,10 @@
-# AT32F421F8P7 — standalone 1-Wire (DS18B20 / DS2431)
+# AT32F421 1-Wire-to-I2C sensor bridge
 
-Non-blocking, interrupt-free 1-Wire driver built on TMR1 + DMA1 for the
-AT32F421F8P7 (Cortex-M4, 64K flash, 16K SRAM, TSSOP20).
+AT32F421F8P7 (Cortex-M4, 64 KB flash, 16 KB SRAM, TSSOP20) firmware that
+continuously polls DS18B20 temperature sensors and DS2431 EEPROMs over a
+non-blocking, interrupt-free 1-Wire bus (TMR1 + DMA1) and exposes the latest
+snapshot to any I2C master at address `0x42`. The repository also contains an
+RP2040 conformance tester and a Web Serial dashboard for the bridge.
 
 ## Hardware
 

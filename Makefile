@@ -1,4 +1,4 @@
-# AT32F421F8P7 standalone 1-Wire driver (GCC, Make)
+# AT32F421 1-Wire-to-I2C sensor bridge (GCC, Make)
 
 TARGET   := at32f421-1wire
 BUILD    := build
