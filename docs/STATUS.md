@@ -22,6 +22,8 @@ transport rate.
 | `stress 1000`, 100 kHz, 93 ohm | 0 retries, 0 invalid/errors; max 24405 us |
 | `run soak 1200`, 400 kHz, 22 ohm (rejected) | 182758 good, 204 torn, 509 retries, 0 invalid/errors; max 6494 us |
 | `run soak 1200` suite, 22 ohm (rejected) | 57/58 PASS; only residual T53 random fuzz failed |
+| `run soak 1200`, 400 kHz, 93 ohm | 184544 good, 312 torn, 9 retries, 0 invalid/errors; max 6349 us |
+| `run soak 1200` suite, 93 ohm | 58/58 PASS |
 | T46 SDA-stuck policy | PASS in production and diagnostic builds |
 | T46 open-frame timeout | PASS: production recovers, diagnostic waits for next address |
 | T46 slow master pause | PASS: no recovery during a 1200 ms SCL-low write pause |
@@ -296,9 +298,10 @@ concurrency; the remaining retry is therefore treated as a PA10 coupling or
 in-flight pass overlap issue.
 
 ## Remaining
-- The installed 93 ohm PA10 resistor met the short-run transport target and
-  gives 3.1 V at the DS18B20 under load in `Convert T` (user measured). Its
-  current-build 20-minute soak has not been run.
+- The installed 93 ohm PA10 resistor met the short-run transport target, gives
+  3.1 V at the DS18B20 under load in `Convert T` (user measured), and passed
+  the current-build 20-minute soak: 184544 good, 312 torn, 9 retries
+  (0.049/1000), 0 invalid/errors, max 6349 us.
 - The 22 ohm variant gave normal bus voltage but 2.79 retries/1000 at 400 kHz
   and was rejected. External VDD or a bus-side MOSFET strong pull-up remains an
   option if more voltage margin is needed.
@@ -310,13 +313,12 @@ in-flight pass overlap issue.
 
 ## Next
 
-1. Run the current-build 93 ohm `run soak 1200` at 400 kHz only if explicitly
-   requested. Criteria: zero invalid/errors, at most 1 retry/1000, no manager
-   reset-loop, and sensor voltage at or above 3.0 V.
+1. Final 93 ohm acceptance soak passed. No further long stress runs are needed
+   unless a regression appears.
 2. The 22 ohm resistor step is rejected for combined parasite/I2C operation.
    Keep 93 ohm as the installed transport and parasite-power reference.
-3. Do not start additional full/soak/long stress runs unless explicitly
-   requested.
+3. T53 random fuzz remains a residual diagnostic-build observation; capture a
+   failing seed if it recurs.
 
 Tried and useless: 100 uF on the 3.3 V rail (7/8/7 retries) and lowering the
 1-Wire DMA priority to low (4/10/4, inside the run-to-run spread). Both were
