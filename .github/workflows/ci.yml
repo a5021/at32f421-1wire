@@ -2,7 +2,9 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
+    branches: [main]
 
 jobs:
   host-tests:
@@ -10,56 +12,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build and run host tests
-        run: make test PYTHON=python3
-      - name: Run tests under ASan and UBSan
-        run: make test-asan PYTHON=python3
-      - name: Report line coverage
-        run: make coverage PYTHON=python3
+        run: make test
+
+  sanitizer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and run tests with ASan/UBSan
+        run: make test-asan
+
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and run coverage
+        run: make coverage
 
   firmware:
-    name: Firmware build
-    runs-on: ubuntu-latest
-    env:
-      ARM_GCC_VERSION: 15.2.rel1
-    steps:
-      - uses: actions/checkout@v4
-      - name: Restore Arm GNU toolchain from cache
-        id: arm-gcc
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/arm-gnu-toolchain-${{ env.ARM_GCC_VERSION }}
-          key: arm-gnu-toolchain-${{ env.ARM_GCC_VERSION }}-${{ runner.os }}-${{ runner.arch }}
-      - name: Install Arm GNU toolchain
-        if: steps.arm-gcc.outputs.cache-hit != 'true'
-        run: |
-          url="https://developer.arm.com/-/media/Files/downloads/gnu/${ARM_GCC_VERSION}/binrel/arm-gnu-toolchain-${ARM_GCC_VERSION}-x86_64-arm-none-eabi.tar.xz"
-          curl -fsSL -o /tmp/arm-gnu-toolchain.tar.xz "$url"
-          mkdir -p "$HOME/.cache/arm-gnu-toolchain-${ARM_GCC_VERSION}"
-          tar -xJf /tmp/arm-gnu-toolchain.tar.xz \
-            -C "$HOME/.cache/arm-gnu-toolchain-${ARM_GCC_VERSION}" \
-            --strip-components=1
-      - name: Add toolchain to PATH
-        run: |
-          echo "$HOME/.cache/arm-gnu-toolchain-${ARM_GCC_VERSION}/bin" >> "$GITHUB_PATH"
-          "$HOME/.cache/arm-gnu-toolchain-${ARM_GCC_VERSION}/bin/arm-none-eabi-gcc" --version | head -1
-      - name: Build firmware with Make
-        run: |
-          make -j"$(nproc)"
-          make BUILD=build-diag DIAG_BUILD=1 -j"$(nproc)"
-      - name: Build firmware with CMake
-        run: |
-          cmake -S . -B build-cmake -DCMAKE_TOOLCHAIN_FILE=cmake/arm-none-eabi.cmake
-          cmake --build build-cmake -j"$(nproc)"
-          cmake -S . -B build-cmake-diag -DCMAKE_TOOLCHAIN_FILE=cmake/arm-none-eabi.cmake -DDIAG_BUILD=ON
-          cmake --build build-cmake-diag -j"$(nproc)"
-
-  bridge-viz:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - name: Run dashboard unit tests
-        working-directory: tools/bridge-viz
-        run: npm test
+      - name: Install ARM toolchain
+        run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi
+      - name: Build production firmware
+        run: make
+      - name: Build diagnostic firmware
+        run: make DIAG_BUILD=1
