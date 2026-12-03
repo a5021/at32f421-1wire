@@ -27,6 +27,10 @@
 - CI also builds the firmware with Make and CMake, production and
   `DIAG_BUILD=ON`, in a dedicated job. Arm GNU Toolchain 15.2.rel1 is
   restored from `actions/cache` and downloaded only when the cache is cold.
+- **Hardware:** installed PA10 series resistor is 93 ohm. Measured 3.1 V at the
+  DS18B20 under load in `Convert T`; the earlier below-3 V claim is withdrawn.
+  The 22 ohm variant was rejected (2.79 retries/1000 at 400 kHz). External VDD
+  or a bus-side MOSFET strong pull-up remains optional for extra margin.
 
 ### Changed
 - **Build:** firmware targets compile at `-O3` with LTO applied at link time in
@@ -158,9 +162,11 @@
   `stress 1000` runs had zero retries, and 100 kHz had zero retries. Two
   `stress 20000` runs at each speed produced 5 retries per 40 000 reads with
   zero invalid/errors (approximate 95% upper bound 0.27/1000). The bench reports
-  parasite power and measured below 3 V during seven-sensor Convert T, so the
-  93 ohm configuration is not valid for parasite-power acceptance. Use external
-  VDD, a bus-side MOSFET strong pull-up, or a lower resistor and retest.
+  parasite power. A later measurement with the installed 93 ohm resistor gave
+  3.1 V at the DS18B20 under load in `Convert T`; the earlier below-3 V claim
+  was an incorrect measurement and is withdrawn. The 22 ohm variant was tested
+  and rejected for transport (2.79 retries/1000 at 400 kHz). External VDD or a
+  bus-side MOSFET strong pull-up remains optional for extra margin.
 - Measured with the interrupt path: 300 kHz, 500 000 reads (1-, 2- and 8-byte
   blocks), 0 value differences, 0 underruns, 4 address NACKs; 400 kHz,
   400 000 reads, 0 underruns in `stress`/`soak`, but a residual first-byte
