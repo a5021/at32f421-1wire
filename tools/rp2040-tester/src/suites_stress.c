@@ -983,18 +983,21 @@ void suite_stress(void)
     t_start("T42", "final validation");
     {
         why[0] = '\0';
-        bool ok = map_stable(map, 3000u) &&
-                  map_validate(map, why, sizeof(why));
-        uint16_t cycle = ok ? map_cycle(map) : 0u;
-
-        sleep_ms(1500u);
-        ok = ok && map_stable(alt, 3000u) &&
-             (map_cycle(alt) != cycle);
-
-        if (ok) {
-            t_pass("cycle advancing, map valid");
-        } else {
+        if (!map_stable(map, 3000u)) {
+            t_fail("map did not settle");
+        } else if (!map_validate(map, why, sizeof(why))) {
             t_fail("%s", why);
+        } else {
+            uint16_t cycle = map_cycle(map);
+
+            sleep_ms(1500u);
+            if (!map_stable(alt, 3000u)) {
+                t_fail("map did not settle after a cycle");
+            } else if (map_cycle(alt) == cycle) {
+                t_fail("cycle not advancing");
+            } else {
+                t_pass("cycle advancing, map valid");
+            }
         }
     }
 
