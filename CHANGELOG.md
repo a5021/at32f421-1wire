@@ -32,9 +32,10 @@
   The 22 ohm variant was rejected (2.79 retries/1000 at 400 kHz). Power is
   sufficient at 3.1 V under load; no further power work is planned.
 - **Bench:** `tools/benchlib.ps1` holds the prompt and result waits, covered by
-  fake-port tests in `tools/tests/bench.tests.ps1` (`make test-bench`, Windows
-  only). Cold-boot output, prompt timeout, sweep completion and a closed port
-  are exercised without serial hardware.
+  fake-port tests in `tools/tests/bench.tests.ps1` (`make test-bench`). Cold-boot
+  output, prompt timeout, sweep completion and a closed port are exercised
+  without serial hardware. A `bench-tests` job runs the same script on
+  `windows-latest`.
 - The final 93 ohm 20-minute soak with the fixed harness: 184142 good, 545 torn,
   7 retries (0.038/1000), 0 invalid/errors, max 6352 us; full suite 58/58.
 - 100 kHz `stress 20000`: 20000 good, 0 torn, 0 retries, 0 invalid/errors, max

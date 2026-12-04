@@ -306,8 +306,8 @@ in-flight pass overlap issue.
   (0.038/1000), 0 invalid/errors, max 6352 us.
 - The bench harness no longer mistakes the power-up suite's `RESULT` for the
   command result, and waits for the tester prompt before sending a command.
-  `make test-bench` covers both waits with a fake serial port (9 checks,
-  Windows only; not part of the Linux CI test target).
+  `make test-bench` covers both waits with a fake serial port (9 checks);
+  the same script runs in the `bench-tests` Windows CI job.
 - A timed-out bench run used to look like PASS: closing the port aborts the
   tester, and the stress loop still printed `PASS` with fewer reads. The tester
   now prints `RESULT: ABORTED` on a mid-run abort, and `bench.ps1` exits 2 with

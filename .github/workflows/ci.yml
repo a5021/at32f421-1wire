@@ -63,3 +63,11 @@ jobs:
       - name: Run dashboard unit tests
         working-directory: tools/bridge-viz
         run: npm test
+
+  bench-tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run bench harness fake-port tests
+        shell: powershell
+        run: ./tools/tests/bench.tests.ps1
