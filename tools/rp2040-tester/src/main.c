@@ -42,6 +42,7 @@ void suite_stress(void);
 void suite_fault(void);
 int  fuzz_run(uint32_t seed, uint32_t ops, uint32_t *digest);
 void stress_run(uint32_t count);
+void repro_run(void);
 void repeat_run(uint8_t reg, uint32_t len, uint32_t n);
 void sweep_run(uint32_t n);
 void couple_run(uint32_t count);
@@ -1261,6 +1262,10 @@ static void handle_line(char *line)
     }
     if (strcmp(cmd, "viz") == 0) {
         cmd_viz(arg);
+        return;
+    }
+    if (strcmp(cmd, "repro") == 0) {
+        repro_run();
         return;
     }
     if (strcmp(cmd, "stress") == 0) {

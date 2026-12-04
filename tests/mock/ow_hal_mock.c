@@ -611,6 +611,11 @@ bool ow_hal_busy(void)
     return g_active;
 }
 
+uint8_t ow_hal_reprog_count(void)
+{
+    return 0u;
+}
+
 bool ow_hal_done(void)
 {
     if (!g_active) {

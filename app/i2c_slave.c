@@ -106,6 +106,8 @@ static uint8_t diag_early_nack_pos;
 static uint8_t diag_hw_abort_count;
 static uint8_t diag_hw_abort_pos;
 static uint8_t diag_nack_pos;
+static uint8_t diag_ow_reprog;
+static uint8_t diag_fault_armed;
 static uint8_t diag_start_latched;
 static uint8_t diag_bus_latched;
 static uint8_t diag_ouf_count;
@@ -204,6 +206,23 @@ static uint8_t reg_byte(uint32_t addr)
         return diag_hw_abort_pos;
     case REG_DIAG_NACK_POS:
         return diag_nack_pos;
+    case REG_DIAG_OW_ACTIVE:
+        return (uint8_t)((ow_hal_busy() ? 1u : 0u) |
+                         (forced_pullup ? 2u : 0u));
+    case REG_DIAG_OW_REPROG:
+        return ow_hal_reprog_count();
+    case REG_DIAG_FAULT_ARMED:
+        return diag_fault_armed;
+    case REG_DIAG_MGR_FLAGS:
+        return manager_started_flags();
+    case REG_DIAG_MGR_POS:
+        return manager_read_pos();
+    case REG_DIAG_OW_PHASE:
+        return (uint8_t)(manager_sensor_phase() |
+                         (manager_sensor_stage() << 4));
+    case REG_DIAG_OW_PHASE2:
+        return (uint8_t)(manager_eeprom_phase() |
+                         (manager_eeprom_mode() << 4));
     case REG_MAX_STEP: {
         uint32_t us = max_cycles / cycles_per_us;
 
@@ -280,12 +299,15 @@ static void health_clear(void)
     diag_hw_abort_count = 0u;
     diag_hw_abort_pos = 0u;
     diag_nack_pos = 0u;
+    diag_ow_reprog = 0u;
+    diag_fault_armed = 0u;
     diag_start_latched = 0u;
     diag_bus_latched = 0u;
 }
 
 static void fault_apply(uint8_t code)
 {
+    diag_fault_armed = code;
     switch (code) {
     case FAULT_EXTRA_FRAME:
         g_frames++;
@@ -613,8 +635,10 @@ static void i2c_poll_frame(void)
 
         if (fault_current != 0u) {
             fault_current = 0u;
-            forced_pullup = 1u;
-            ow_hal_strong_pullup(true);
+            if (!ow_hal_busy()) {
+                forced_pullup = 1u;
+                ow_hal_strong_pullup(true);
+            }
         }
         if (fault_edges != 0u) {
             fault_edges = 0u;

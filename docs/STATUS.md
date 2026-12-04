@@ -325,9 +325,16 @@ in-flight pass overlap issue.
   work is planned.
 - The default 165 us 1-Wire slot remains an intentional DS18B20 timing
   deviation; the strict 120 us option is measured but raises I2C retries.
-- The root cause of the rare `MGR_CONVERT`/`ow_active` freeze is still not
-  isolated. The new manager watchdog now detects it after 2 s, logs the event,
-  cancels 1-Wire hardware and restarts search; repeated stalls request reset.
+- The rare `MGR_CONVERT`/`ow_active` freeze now has a concrete, code-level
+  candidate cause: `app/i2c_slave.c` fault injection (`FAULT_CURRENT` /
+  `FAULT_EDGES`) called `ow_hal_strong_pullup(true)` and `ow_hal_feed()` on an
+  I2C address match without checking `ow_active`, and `ow_hal_strong_pullup(true)`
+  issued a software update event (UG) plus cleared `TMR1->ists` while a
+  one-cycle pass could be in flight — the exact hazard already guarded in
+  `pullup(false)`. Live diagnostics (`REG_DIAG_OW_ACTIVE`..`REG_DIAG_OW_PHASE2`,
+  `ow_reprog` counter, `EVENT_MGR_STATE_DETAIL`) and a `repro` tester command
+  were added to confirm or refute it; `ow_hal` now refuses to reprogram while
+  active. Watchdog recovery remains as backstop.
 
 ## Next
 

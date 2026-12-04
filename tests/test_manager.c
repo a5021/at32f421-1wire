@@ -34,6 +34,7 @@ static bool crc_skip_byte(uint32_t i)
            ((i >= REG_DIAG_START) && (i <= REG_DIAG_BUS)) ||
            ((i >= REG_DIAG_EARLY_NACK) && (i <= REG_DIAG_EARLY_NACK_POS)) ||
            ((i >= REG_DIAG_ABORT) && (i <= REG_DIAG_NACK_POS)) ||
+           ((i >= REG_DIAG_FAULT_ARMED) && (i <= REG_DIAG_OW_REPROG)) ||
            ((i >= REG_RTC_UNIX) && (i <= REG_LOG_DATA + 2u)) ||
            ((i >= REG_MAX_STEP) && (i <= REG_EEP_POLL));
 }
@@ -648,12 +649,14 @@ void test_manager_run(void)
     TF_CHECK(!manager_watchdog_poll(2000u));
     TF_CHECK_EQ(MGR_SEARCH, manager_state_reg() & 0x0Fu);
     TF_CHECK(!mock_busy());
-    TF_CHECK_EQ(4u, event_log_count());
-    TF_CHECK_EQ(4u, event_sequence());
+    TF_CHECK_EQ(5u, event_log_count());
+    TF_CHECK_EQ(5u, event_sequence());
     TF_CHECK_EQ(EVENT_MGR_STALL_DETAIL,
                 event_log_byte(32u + EVENT_LOG_RECORD_SIZE + 8u));
     TF_CHECK_EQ(EVENT_MGR_DMA_DETAIL,
                 event_log_byte(32u + 2u * EVENT_LOG_RECORD_SIZE + 8u));
+    TF_CHECK_EQ(EVENT_MGR_STATE_DETAIL,
+                event_log_byte(32u + 3u * EVENT_LOG_RECORD_SIZE + 8u));
     TF_CHECK_EQ(1u, event_log_reset_count());
 
     /* Repeated stalls request a system reset on the third attempt. */

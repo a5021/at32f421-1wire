@@ -10,7 +10,7 @@
 #define DMA_W_HALFWORD          1u
 
 static volatile bool ow_active;
-
+static uint8_t ow_reprog;
 static void dma_stop(dma_channel_type *ch)
 {
     ch->ctrl = 0u;
@@ -114,6 +114,11 @@ bool ow_hal_busy(void)
     return ow_active;
 }
 
+uint8_t ow_hal_reprog_count(void)
+{
+    return ow_reprog;
+}
+
 bool ow_hal_done(void)
 {
     if (!ow_active) {
@@ -144,6 +149,10 @@ void ow_hal_feed(const uint8_t *pulses, uint16_t slots)
         return;
     }
 
+    if (ow_active) {
+        ow_reprog = (ow_reprog == 0xFFu) ? ow_reprog : (uint8_t)(ow_reprog + 1u);
+        return;
+    }
     ow_active = true;
 
     TMR1->cctrl = 0u;
@@ -179,6 +188,10 @@ void ow_hal_feed(const uint8_t *pulses, uint16_t slots)
 static void capture_arm(volatile void *dst, uint16_t count, uint16_t first,
                         uint16_t period, uint16_t rpr, uint8_t mwidth)
 {
+    if (ow_active) {
+        ow_reprog = (ow_reprog == 0xFFu) ? ow_reprog : (uint8_t)(ow_reprog + 1u);
+        return;
+    }
     ow_active = true;
 
     TMR1->cctrl = 0u;
@@ -253,6 +266,10 @@ void ow_hal_wait(uint32_t us)
         period = 65535u;
     }
 
+    if (ow_active) {
+        ow_reprog = (ow_reprog == 0xFFu) ? ow_reprog : (uint8_t)(ow_reprog + 1u);
+        return;
+    }
     ow_active = true;
 
     TMR1->cctrl = 0u;
@@ -279,6 +296,10 @@ uint16_t ow_hal_captured(uint16_t programmed)
 void ow_hal_strong_pullup(bool on)
 {
     if (on) {
+        if (ow_active) {
+            ow_reprog = (ow_reprog == 0xFFu) ? ow_reprog : (uint8_t)(ow_reprog + 1u);
+            return;
+        }
         /* Force the timer output HIGH (CNT = 0, C3DT = 0, PWM mode B). */
         GPIOA->odt |= OW_PIN_MASK;
         TMR1->c3dt = 0u;

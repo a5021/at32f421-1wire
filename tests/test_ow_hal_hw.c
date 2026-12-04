@@ -157,8 +157,8 @@ static void test_done_and_cancel(void)
     TF_CHECK(ow_hal_done());
 
     reset_hw();
-    ow_hal_feed((const uint8_t[]){ 5u, 0u }, 1u);
     ow_hal_strong_pullup(true);
+    ow_hal_feed((const uint8_t[]){ 5u, 0u }, 1u);
     TF_CHECK(!(test_gpioa.omode & OW_PIN_MASK));
     TF_CHECK_EQ(0, test_tmr1.c3dt);
     TF_CHECK((test_tmr1.cctrl & C3EN) != 0);
@@ -292,10 +292,12 @@ static void test_wait(void)
     TF_CHECK_EQ(1, test_tmr1.pr);
     check_timer_armed();
 
+    reset_hw();
     ow_hal_wait(65536u);
     TF_CHECK_EQ(1, test_tmr1.rpr);
     TF_CHECK_EQ(32768, test_tmr1.pr);
 
+    reset_hw();
     ow_hal_wait(0xFFFFFFFFu);
     TF_CHECK_EQ(255, test_tmr1.rpr);
     TF_CHECK_EQ(65535, test_tmr1.pr);
@@ -346,6 +348,52 @@ static void test_pullup_and_snapshot(void)
     TF_CHECK_EQ(13, snap.dma4_remaining);
 }
 
+static void test_pullup_no_reprogram_while_active(void)
+{
+    reset_hw();
+    ow_hal_feed((const uint8_t[]){ 5u, 0u }, 1u);
+    TF_CHECK(ow_hal_busy());
+
+    uint16_t swevt0 = test_tmr1.swevt;
+    uint32_t ists0 = test_tmr1.ists;
+    uint32_t cctrl0 = test_tmr1.cctrl;
+    uint32_t ctrl10 = test_tmr1.ctrl1;
+    uint32_t rpr0 = test_tmr1.rpr;
+    uint32_t pr0 = test_tmr1.pr;
+    uint32_t c3dt0 = test_tmr1.c3dt;
+
+    ow_hal_strong_pullup(true);
+    TF_CHECK_EQ(swevt0, test_tmr1.swevt);
+    TF_CHECK_EQ(ists0, test_tmr1.ists);
+    TF_CHECK_EQ(cctrl0, test_tmr1.cctrl);
+    TF_CHECK_EQ(ctrl10, test_tmr1.ctrl1);
+    TF_CHECK_EQ(rpr0, test_tmr1.rpr);
+    TF_CHECK_EQ(pr0, test_tmr1.pr);
+    TF_CHECK_EQ(c3dt0, test_tmr1.c3dt);
+    TF_CHECK(ow_hal_busy());
+}
+
+static void test_feed_no_reprogram_while_active(void)
+{
+    reset_hw();
+    ow_hal_feed((const uint8_t[]){ 5u, 0u }, 1u);
+    TF_CHECK(ow_hal_busy());
+
+    uint16_t swevt0 = test_tmr1.swevt;
+    uint32_t rpr0 = test_tmr1.rpr;
+    uint32_t pr0 = test_tmr1.pr;
+    uint32_t c3dt0 = test_tmr1.c3dt;
+    uint32_t cctrl0 = test_tmr1.cctrl;
+
+    ow_hal_feed((const uint8_t[]){ 6u, 0u }, 1u);
+    TF_CHECK_EQ(swevt0, test_tmr1.swevt);
+    TF_CHECK_EQ(rpr0, test_tmr1.rpr);
+    TF_CHECK_EQ(pr0, test_tmr1.pr);
+    TF_CHECK_EQ(c3dt0, test_tmr1.c3dt);
+    TF_CHECK_EQ(cctrl0, test_tmr1.cctrl);
+    TF_CHECK(ow_hal_busy());
+}
+
 int main(void)
 {
     TF_RUN(test_init);
@@ -356,5 +404,7 @@ int main(void)
     TF_RUN(test_done_and_cancel);
     TF_RUN(test_wait);
     TF_RUN(test_pullup_and_snapshot);
+    TF_RUN(test_pullup_no_reprogram_while_active);
+    TF_RUN(test_feed_no_reprogram_while_active);
     return tf_summary();
 }

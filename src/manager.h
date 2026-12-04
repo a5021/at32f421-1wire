@@ -52,6 +52,14 @@ extern "C" {
 #define REG_DIAG_ABORT          0x50u   /* hardware frame aborts */
 #define REG_DIAG_ABORT_POS      0x51u   /* tx_index of the last hardware abort */
 #define REG_DIAG_NACK_POS       0x52u   /* tx_index of the last early NACK */
+/* Live diagnostics for the ow_active / freeze investigation. */
+#define REG_DIAG_OW_ACTIVE      0x76u   /* b0: ow_active, b1: forced_pullup */
+#define REG_DIAG_OW_REPROG      0x77u   /* TMR1 reprogrammed while ow_active, sat. */
+#define REG_DIAG_FAULT_ARMED    0x71u   /* fault flags + last armed code */
+#define REG_DIAG_MGR_FLAGS      0x72u   /* power/convert/read/eeprom started */
+#define REG_DIAG_MGR_POS        0x73u   /* low nibble read_dev, high read_sensor */
+#define REG_DIAG_OW_PHASE       0x74u   /* low nibble sensor.phase, high sensor.stage */
+#define REG_DIAG_OW_PHASE2      0x75u   /* low nibble eeprom.phase, high eeprom.mode */
 #define REG_RTC_UNIX            0x53u   /* 0x53..0x56, Unix seconds, writable */
 #define REG_RTC_STATUS          0x57u
 #define REG_LOG_OFFSET          0x58u   /* writable byte offset into event log */
@@ -111,6 +119,7 @@ extern "C" {
 #define EVENT_I2C_FAULT         7u
 #define EVENT_MGR_STALL_DETAIL  8u
 #define EVENT_MGR_DMA_DETAIL    9u
+#define EVENT_MGR_STATE_DETAIL  10u
 
 #define EVENT_REASON_TIMEOUT    1u
 #define EVENT_REASON_REPEAT     2u
@@ -151,6 +160,12 @@ void manager_command(uint8_t cmd);
 /* Manager state, injected into REG_MGR at read time (diagnostics). */
 uint8_t manager_state_reg(void);
 uint16_t manager_cycle(void);
+uint8_t manager_started_flags(void);
+uint8_t manager_read_pos(void);
+uint8_t manager_sensor_phase(void);
+uint8_t manager_sensor_stage(void);
+uint8_t manager_eeprom_phase(void);
+uint8_t manager_eeprom_mode(void);
 
 /* Publish-window diagnostics. */
 bool manager_publish_busy(void);

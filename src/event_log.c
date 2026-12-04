@@ -183,7 +183,8 @@ void event_log_add_ex(uint8_t type, uint8_t manager_state, uint8_t reason,
     uint32_t timestamp;
 
     sequence_delta = ((type == EVENT_MGR_STALL_DETAIL) ||
-                      (type == EVENT_MGR_DMA_DETAIL)) ? 1u : repeats;
+                      (type == EVENT_MGR_DMA_DETAIL) ||
+                      (type == EVENT_MGR_STATE_DETAIL)) ? 1u : repeats;
     if (!blob_valid()) {
         format_blob();
     }
@@ -205,6 +206,7 @@ void event_log_add_ex(uint8_t type, uint8_t manager_state, uint8_t reason,
         last = base + (uint16_t)((*head + capacity - 1u) % capacity);
         if ((type != EVENT_MGR_STALL_DETAIL) &&
             (type != EVENT_MGR_DMA_DETAIL) &&
+            (type != EVENT_MGR_STATE_DETAIL) &&
             same_key(&log_blob.records[last], type, manager_state, reason,
                      reset_cause)) {
             uint8_t *bytes = log_blob.records[last].bytes;

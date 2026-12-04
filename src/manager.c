@@ -143,6 +143,39 @@ uint16_t manager_cycle(void)
     return (uint16_t)cycle;
 }
 
+uint8_t manager_started_flags(void)
+{
+    return (uint8_t)(power_started |
+                      (convert_started << 1) |
+                      (read_started << 2) |
+                      (eeprom_started << 3));
+}
+
+uint8_t manager_read_pos(void)
+{
+    return (uint8_t)((read_dev & 0x0Fu) | ((read_sensor & 0x0Fu) << 4));
+}
+
+uint8_t manager_sensor_phase(void)
+{
+    return (uint8_t)(sensor.phase & 0x0Fu);
+}
+
+uint8_t manager_sensor_stage(void)
+{
+    return (uint8_t)(sensor.stage & 0x0Fu);
+}
+
+uint8_t manager_eeprom_phase(void)
+{
+    return (uint8_t)(eeprom.phase & 0x0Fu);
+}
+
+uint8_t manager_eeprom_mode(void)
+{
+    return (uint8_t)(eeprom.mode & 0x0Fu);
+}
+
 /* Test helper: force the manager state (tests only). */
 void manager_set_state_for_test(uint32_t state)
 {
@@ -242,6 +275,7 @@ static bool crc_skip(uint32_t i)
            ((i >= REG_DIAG_START) && (i <= REG_DIAG_BUS)) ||
            ((i >= REG_DIAG_EARLY_NACK) && (i <= REG_DIAG_EARLY_NACK_POS)) ||
            ((i >= REG_DIAG_ABORT) && (i <= REG_DIAG_NACK_POS)) ||
+           ((i >= REG_DIAG_FAULT_ARMED) && (i <= REG_DIAG_OW_REPROG)) ||
            ((i >= REG_RTC_UNIX) && (i <= REG_LOG_DATA + 2u)) ||
            ((i >= REG_MAX_STEP) && (i <= REG_EEP_POLL));
 }
@@ -880,6 +914,15 @@ bool manager_watchdog_poll(uint32_t now_ms)
                          (uint8_t)hw.dma3_control, (uint8_t)hw.dma4_control,
                          (uint16_t)hw.dma3_remaining,
                          (uint16_t)hw.dma4_remaining);
+        event_log_add_ex(EVENT_MGR_STATE_DETAIL,
+                          (uint8_t)((ow_hal_busy() ? 1u : 0u) |
+                                    (manager_started_flags() << 2)),
+                          0u, manager_read_pos(),
+                          (uint16_t)((uint16_t)manager_sensor_phase() |
+                                     ((uint16_t)manager_sensor_stage() << 4) |
+                                     ((uint16_t)manager_eeprom_phase() << 8) |
+                                     ((uint16_t)manager_eeprom_mode() << 12)),
+                          ow_hal_reprog_count());
         wd_stalled = true;
     }
     if ((wd_last_reset_ms != 0u) &&
