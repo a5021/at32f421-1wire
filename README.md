@@ -23,9 +23,7 @@ DS18B20 under load in `Convert T`. The earlier "below 3 V" claim was an
 incorrect measurement and is withdrawn. A 22 ohm variant was tested and
 rejected: a 1200 s soak at 400 kHz produced 509 retries in 182758 good reads
 (2.79/1000), above the 1/1000 target, so the 93 ohm resistor was restored.
-If more voltage margin is needed, use external VDD or a bus-side MOSFET
-strong pull-up. For a P-channel MOSFET, connect source to 3V3, drain to the bus
-side of 93 ohm, and drive the gate from a separate active-low GPIO.
+Power is sufficient at 3.1 V under load; no further power work is planned.
 
 ## Engine
 

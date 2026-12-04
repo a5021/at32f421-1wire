@@ -108,8 +108,12 @@ $end = (Get-Date).AddSeconds($WaitSec)
 $buf = New-Object System.Text.StringBuilder
 [void]$buf.Append($startup.ToString())
 $resumeAt = $buf.Length
-[void](Wait-BenchResult -Port $p -Buffer $buf -ResumeAt $resumeAt -Deadline $end)
+$finished = Wait-BenchResult -Port $p -Buffer $buf -ResumeAt $resumeAt -Deadline $end
 $p.Close()
+if (-not $finished) {
+    Write-Host "TIMEOUT: no RESULT within $WaitSec s"
+    exit 2
+}
 
 $clean = ($buf.ToString() -split "`r?`n") |
          ForEach-Object { ($_ -replace "`e\[[0-9;]*[A-Za-z]", "").Trim() } |

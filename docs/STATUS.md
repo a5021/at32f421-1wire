@@ -17,12 +17,13 @@ transport rate.
 |-------|--------|
 | `run quick`, production, 93 ohm | 50/50 PASS on the RTC/log/watchdog review build |
 | `run quick`, `DIAG_BUILD=1`, 93 ohm | 49/50 PASS; only residual T53 random fuzz failed |
-| `run full`, production, 93 ohm | 57/58 PASS; only T53 random fuzz failed |
+| `run full`, production, 93 ohm | 58/58 PASS |
 | `stress 20000`, 400 kHz, 93 ohm | 2 retries/20000, 0 invalid/errors; max 6382 us |
+| `stress 20000`, 100 kHz, 93 ohm | 20000 good, 0 torn, 0 retries, 0 invalid/errors; max 24414 us |
 | `stress 1000`, 100 kHz, 93 ohm | 0 retries, 0 invalid/errors; max 24405 us |
 | `run soak 1200`, 400 kHz, 22 ohm (rejected) | 182758 good, 204 torn, 509 retries, 0 invalid/errors; max 6494 us |
 | `run soak 1200` suite, 22 ohm (rejected) | 57/58 PASS; only residual T53 random fuzz failed |
-| `run soak 1200`, 400 kHz, 93 ohm | 184544 good, 312 torn, 9 retries, 0 invalid/errors; max 6349 us |
+| `run soak 1200`, 400 kHz, 93 ohm | 184142 good, 545 torn, 7 retries, 0 invalid/errors; max 6352 us |
 | `run soak 1200` suite, 93 ohm | 58/58 PASS |
 | T46 SDA-stuck policy | PASS in production and diagnostic builds |
 | T46 open-frame timeout | PASS: production recovers, diagnostic waits for next address |
@@ -306,9 +307,16 @@ in-flight pass overlap issue.
   command result, and waits for the tester prompt before sending a command.
   `make test-bench` covers both waits with a fake serial port (9 checks,
   Windows only; not part of the Linux CI test target).
+- A timed-out bench run used to look like PASS: closing the port aborts the
+  tester, and the stress loop still printed `PASS` with fewer reads. The tester
+  now prints `RESULT: ABORTED` on a mid-run abort, and `bench.ps1` exits 2 with
+  `TIMEOUT: no RESULT` when the wait expires.
+- At 100 kHz one validate failure appeared in a 13185-read run: offset 64 read
+  as eight `0xFF`, map CRC `FFFF`, `nack-pos 59` (FF-tail class). It did not
+  reproduce in the following `stress 20000` (20000 good, 0 retries).
 - The 22 ohm variant gave normal bus voltage but 2.79 retries/1000 at 400 kHz
-  and was rejected. External VDD or a bus-side MOSFET strong pull-up remains an
-  option if more voltage margin is needed.
+  and was rejected. Power is sufficient at 3.1 V under load; no further power
+  work is planned.
 - The default 165 us 1-Wire slot remains an intentional DS18B20 timing
   deviation; the strict 120 us option is measured but raises I2C retries.
 - The root cause of the rare `MGR_CONVERT`/`ow_active` freeze is still not

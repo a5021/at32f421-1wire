@@ -541,9 +541,10 @@ static void stress_loop(uint32_t count, int mode, const char *label)
      * re-read; it is not a corruption.  The OUF counter is not used: reading
      * REG_DIAG_* on this slave is not reliable enough to compare. */
     {
-        bool clean = (g_retries == 0u) && (invalid == 0u) && (errors == 0u);
+        bool clean = (g_retries == 0u) && (invalid == 0u) && (errors == 0u) &&
+                     !g_abort;
 
-        printf("RESULT: %s\n", clean ? "PASS" : "FAIL");
+        printf("RESULT: %s\n", g_abort ? "ABORTED" : (clean ? "PASS" : "FAIL"));
         if (!clean) {
             printf("RESULT DETAIL: retries %u invalid %u errors %u\n",
                    (unsigned)g_retries, (unsigned)invalid, (unsigned)errors);

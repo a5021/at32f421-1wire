@@ -29,14 +29,18 @@
   restored from `actions/cache` and downloaded only when the cache is cold.
 - **Hardware:** installed PA10 series resistor is 93 ohm. Measured 3.1 V at the
   DS18B20 under load in `Convert T`; the earlier below-3 V claim is withdrawn.
-  The 22 ohm variant was rejected (2.79 retries/1000 at 400 kHz). External VDD
-  or a bus-side MOSFET strong pull-up remains optional for extra margin.
+  The 22 ohm variant was rejected (2.79 retries/1000 at 400 kHz). Power is
+  sufficient at 3.1 V under load; no further power work is planned.
 - **Bench:** `tools/benchlib.ps1` holds the prompt and result waits, covered by
   fake-port tests in `tools/tests/bench.tests.ps1` (`make test-bench`, Windows
   only). Cold-boot output, prompt timeout, sweep completion and a closed port
   are exercised without serial hardware.
 - The final 93 ohm 20-minute soak with the fixed harness: 184142 good, 545 torn,
   7 retries (0.038/1000), 0 invalid/errors, max 6352 us; full suite 58/58.
+- 100 kHz `stress 20000`: 20000 good, 0 torn, 0 retries, 0 invalid/errors, max
+  24414 us. One FF-tail validate failure (offset 64, `nack-pos 59`) appeared in
+  an earlier 13185-read run that the bench timeout cut short and did not
+  reproduce afterwards.
 
 ### Changed
 - **Build:** firmware targets compile at `-O3` with LTO applied at link time in
@@ -149,7 +153,9 @@
 - **Bench:** `tools/bench.ps1` now waits for the tester prompt before sending a
   command and matches `RESULT` only in output received after it. Previously the
   power-up suite's `RESULT` ended the wait, so the command was dropped and the
-  aborted boot-suite summary was reported; this looked like a T36 hang.
+  aborted boot-suite summary was reported; this looked like a T36 hang. A wait
+  timeout now exits 2 instead of reporting a partial run as PASS, and the tester
+  prints `RESULT: ABORTED` when a run is cut short.
 
 ### Fixed
 - **Tests:** the encode test declared an 8-byte buffer but passed
@@ -175,8 +181,8 @@
   parasite power. A later measurement with the installed 93 ohm resistor gave
   3.1 V at the DS18B20 under load in `Convert T`; the earlier below-3 V claim
   was an incorrect measurement and is withdrawn. The 22 ohm variant was tested
-  and rejected for transport (2.79 retries/1000 at 400 kHz). External VDD or a
-  bus-side MOSFET strong pull-up remains optional for extra margin.
+  and rejected for transport (2.79 retries/1000 at 400 kHz). Power is sufficient
+  at 3.1 V under load; no further power work is planned.
 - Measured with the interrupt path: 300 kHz, 500 000 reads (1-, 2- and 8-byte
   blocks), 0 value differences, 0 underruns, 4 address NACKs; 400 kHz,
   400 000 reads, 0 underruns in `stress`/`soak`, but a residual first-byte
