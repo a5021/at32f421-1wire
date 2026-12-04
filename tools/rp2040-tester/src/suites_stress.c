@@ -606,6 +606,9 @@ void sweep_run(uint32_t n)
                 }
                 if ((i % 256u) == 0u) {
                     service();
+                    if (g_abort) {
+                        return;
+                    }
                 }
             }
             printf("%3u kHz 0x%02X x%u: %u ok %u wbad %u rbad %u diff\n",

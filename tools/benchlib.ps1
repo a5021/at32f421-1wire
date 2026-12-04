@@ -42,9 +42,12 @@ function Wait-BenchResult {
         # RESULT is already in the buffer and must not end the wait.
         $post = $Buffer.ToString($ResumeAt, $Buffer.Length - $ResumeAt)
         if ($post -match "RESULT:") { return $true }
+        # An aborted query (sweep, repeat) returns to the prompt without RESULT.
+        # lineedit_redraw writes "\r> " followed by an erase-to-end sequence.
+        if ($post -match "\r> ") { return $true }
         if ($post -match "sweep " -and $c -match "kHz") {
-            # a full sweep is 9 points; leave after the last one
-            if ($post -match "\d+ kHz 0x80 x8") {
+            # a full sweep is 9 points; the last one is 400 kHz with an 8-byte block
+            if ($post -match "400 kHz 0x80 x8") {
                 Start-Sleep -Milliseconds 400
                 [void]$Buffer.Append($Port.ReadExisting())
                 return $true

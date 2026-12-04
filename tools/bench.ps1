@@ -110,7 +110,8 @@ $buf = New-Object System.Text.StringBuilder
 $resumeAt = $buf.Length
 $finished = Wait-BenchResult -Port $p -Buffer $buf -ResumeAt $resumeAt -Deadline $end
 $p.Close()
-if (-not $finished) {
+# Only run/stress print RESULT; status, log and repeat are read-only queries.
+if (-not $finished -and ($Cmd -match '^(run|stress)\b')) {
     Write-Host "TIMEOUT: no RESULT within $WaitSec s"
     exit 2
 }

@@ -20,6 +20,7 @@ transport rate.
 | `run full`, production, 93 ohm | 58/58 PASS |
 | `stress 20000`, 400 kHz, 93 ohm | 2 retries/20000, 0 invalid/errors; max 6382 us |
 | `stress 20000`, 100 kHz, 93 ohm | 20000 good, 0 torn, 0 retries, 0 invalid/errors; max 24414 us |
+| `sweep 2000`, 100/300/400 kHz, x1/x2/x8 | 2000 ok at all 9 points, 0 wbad/rbad/diff |
 | `stress 1000`, 100 kHz, 93 ohm | 0 retries, 0 invalid/errors; max 24405 us |
 | `run soak 1200`, 400 kHz, 22 ohm (rejected) | 182758 good, 204 torn, 509 retries, 0 invalid/errors; max 6494 us |
 | `run soak 1200` suite, 22 ohm (rejected) | 57/58 PASS; only residual T53 random fuzz failed |

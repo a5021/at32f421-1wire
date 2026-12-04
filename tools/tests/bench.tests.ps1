@@ -75,10 +75,20 @@ $startup = New-Object System.Text.StringBuilder
 $port = [FakePort]::new(@())
 Check "prompt timeout returns false" (-not (Wait-BenchPrompt -Port $port -Startup $startup -TimeoutSec 0 -PollMs 10))
 
-# A sweep has no RESULT; it ends after the last point.
+# A sweep has no RESULT; it ends after the last point (400 kHz, 8-byte block).
 $buf = New-Object System.Text.StringBuilder
-$port = [FakePort]::new(@("sweep 100 kHz 0x80 x8`n"))
+$port = [FakePort]::new(@("sweep 2000 reads/point`n", "100 kHz 0x80 x8: 2000 ok 0 wbad 0 rbad 0 diff`n"))
+Check "sweep does not end at 100 kHz" (-not (Wait-BenchResult -Port $port -Buffer $buf -ResumeAt 0 `
+    -Deadline (Get-Date).AddMilliseconds(300) -PollMs 10))
+$buf = New-Object System.Text.StringBuilder
+$port = [FakePort]::new(@("sweep 2000 reads/point`n", "400 kHz 0x80 x8: 2000 ok 0 wbad 0 rbad 0 diff`n"))
 Check "sweep ends after the last point" (Wait-BenchResult -Port $port -Buffer $buf -ResumeAt 0 `
+    -Deadline (Get-Date).AddSeconds(2) -PollMs 10)
+
+# An aborted sweep returns to the "> " prompt without a final point.
+$buf = New-Object System.Text.StringBuilder
+$port = [FakePort]::new(@("sweep 2000 reads/point`n", ("`r> " + [char]27 + "[K")))
+Check "prompt return ends the wait" (Wait-BenchResult -Port $port -Buffer $buf -ResumeAt 0 `
     -Deadline (Get-Date).AddSeconds(2) -PollMs 10)
 
 # A port that closes mid-run must not hang the wait.
