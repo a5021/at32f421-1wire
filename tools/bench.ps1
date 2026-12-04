@@ -86,17 +86,23 @@ while ((Get-Date) -lt $deadline) {
     }
 }
 
-# Abort the boot suite and wait for the prompt.
-$p.Write([char]3); Start-Sleep -Seconds 1
-$p.Write([char]3); Start-Sleep -Seconds 1
-$p.ReadExisting() | Out-Null
-$deadline = (Get-Date).AddSeconds(20)
+# Abort the boot suite and wait for the prompt. The tester runs a full suite
+# at power-up, so consume all of its output here: its RESULT would otherwise
+# end the command wait below before the command produces any output.
+$ready = $false
+$deadline = (Get-Date).AddSeconds(120)
 while ((Get-Date) -lt $deadline) {
-    Start-Sleep -Milliseconds 200
+    $p.Write([char]3)
+    Start-Sleep -Milliseconds 300
     $c = $p.ReadExisting()
     [void]$startup.Append($c)
-    if ($c -match "ready: \? for commands") { break }
+    $t = $startup.ToString()
+    # "ready" is printed once after the boot suite; "^C" is echoed by the
+    # line editor, which only runs at the prompt. Both mean it is safe to send.
+    if ($t -match "ready: \? for commands" -or $t -match '\^C') { $ready = $true; break }
 }
+if (-not $ready) { $p.Close(); throw "tester did not return to the command prompt" }
+$p.ReadExisting() | Out-Null
 $p.Write([char]3); Start-Sleep -Milliseconds 300
 $p.ReadExisting() | Out-Null
 
@@ -110,6 +116,7 @@ $p.WriteLine($Cmd)
 $end = (Get-Date).AddSeconds($WaitSec)
 $buf = New-Object System.Text.StringBuilder
 [void]$buf.Append($startup.ToString())
+$resumeAt = $buf.Length
 $sweepLines = 0
 while ((Get-Date) -lt $end) {
     Start-Sleep -Milliseconds 300
@@ -117,11 +124,11 @@ while ((Get-Date) -lt $end) {
     try { $c = $p.ReadExisting() } catch { break }
     if (-not $c) { continue }
     [void]$buf.Append($c)
-    $text = $buf.ToString()
-    if ($text -match "RESULT:") { break }
-    if ($text -match "sweep " -and $c -match "kHz") {
+    $post = $buf.ToString($resumeAt, $buf.Length - $resumeAt)
+    if ($post -match "RESULT:") { break }
+    if ($post -match "sweep " -and $c -match "kHz") {
         # a full sweep is 9 points; leave after the last one
-        if ($text -notmatch "\d+ kHz 0x80 x8") {
+        if ($post -notmatch "\d+ kHz 0x80 x8") {
             # keep waiting for the final point
         } else {
             Start-Sleep -Milliseconds 400
