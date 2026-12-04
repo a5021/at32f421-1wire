@@ -31,6 +31,12 @@
   DS18B20 under load in `Convert T`; the earlier below-3 V claim is withdrawn.
   The 22 ohm variant was rejected (2.79 retries/1000 at 400 kHz). External VDD
   or a bus-side MOSFET strong pull-up remains optional for extra margin.
+- **Bench:** `tools/benchlib.ps1` holds the prompt and result waits, covered by
+  fake-port tests in `tools/tests/bench.tests.ps1` (`make test-bench`, Windows
+  only). Cold-boot output, prompt timeout, sweep completion and a closed port
+  are exercised without serial hardware.
+- The final 93 ohm 20-minute soak with the fixed harness: 184142 good, 545 torn,
+  7 retries (0.038/1000), 0 invalid/errors, max 6352 us; full suite 58/58.
 
 ### Changed
 - **Build:** firmware targets compile at `-O3` with LTO applied at link time in
@@ -140,6 +146,10 @@
   reports value differences (reference taken after a warm-up), NACKs and the
   underrun counters; `diag` reads the forensics one register per transaction so
   the measurement cannot corrupt itself.
+- **Bench:** `tools/bench.ps1` now waits for the tester prompt before sending a
+  command and matches `RESULT` only in output received after it. Previously the
+  power-up suite's `RESULT` ended the wait, so the command was dropped and the
+  aborted boot-suite summary was reported; this looked like a T36 hang.
 
 ### Fixed
 - **Tests:** the encode test declared an 8-byte buffer but passed

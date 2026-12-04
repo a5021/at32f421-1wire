@@ -300,8 +300,12 @@ in-flight pass overlap issue.
 ## Remaining
 - The installed 93 ohm PA10 resistor met the short-run transport target, gives
   3.1 V at the DS18B20 under load in `Convert T` (user measured), and passed
-  the current-build 20-minute soak: 184544 good, 312 torn, 9 retries
-  (0.049/1000), 0 invalid/errors, max 6349 us.
+  the current-build 20-minute soak: 184142 good, 545 torn, 7 retries
+  (0.038/1000), 0 invalid/errors, max 6352 us.
+- The bench harness no longer mistakes the power-up suite's `RESULT` for the
+  command result, and waits for the tester prompt before sending a command.
+  `make test-bench` covers both waits with a fake serial port (9 checks,
+  Windows only; not part of the Linux CI test target).
 - The 22 ohm variant gave normal bus voltage but 2.79 retries/1000 at 400 kHz
   and was rejected. External VDD or a bus-side MOSFET strong pull-up remains an
   option if more voltage margin is needed.
@@ -317,8 +321,8 @@ in-flight pass overlap issue.
    unless a regression appears.
 2. The 22 ohm resistor step is rejected for combined parasite/I2C operation.
    Keep 93 ohm as the installed transport and parasite-power reference.
-3. T53 random fuzz remains a residual diagnostic-build observation; capture a
-   failing seed if it recurs.
+3. T53 and T54 use different seeds (`0x1F35C0DE` and `0x00C0FFEE`), so their
+   digests differ by design; T53 is not a residual failure.
 
 Tried and useless: 100 uF on the 3.3 V rail (7/8/7 retries) and lowering the
 1-Wire DMA priority to low (4/10/4, inside the run-to-run spread). Both were
