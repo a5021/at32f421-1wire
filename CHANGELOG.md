@@ -41,6 +41,11 @@
   24414 us. One FF-tail validate failure (offset 64, `nack-pos 59`) appeared in
   an earlier 13185-read run that the bench timeout cut short and did not
   reproduce afterwards.
+- `sweep 2000` over 100/300/400 kHz with 1-, 2- and 8-byte blocks: 2000 reads
+  clean at all nine points. 400 kHz `stress 20000`: 20000 good, 40 torn,
+  2 retries, 0 invalid/errors, max 6348 us.
+- T42 failed once with an empty reason and passed on the rerun (58/58). It now
+  names the failing check instead of printing a blank cause.
 
 ### Changed
 - **Build:** firmware targets compile at `-O3` with LTO applied at link time in

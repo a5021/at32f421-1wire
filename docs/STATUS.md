@@ -18,7 +18,7 @@ transport rate.
 | `run quick`, production, 93 ohm | 50/50 PASS on the RTC/log/watchdog review build |
 | `run quick`, `DIAG_BUILD=1`, 93 ohm | 49/50 PASS; only residual T53 random fuzz failed |
 | `run full`, production, 93 ohm | 58/58 PASS |
-| `stress 20000`, 400 kHz, 93 ohm | 2 retries/20000, 0 invalid/errors; max 6382 us |
+| `stress 20000`, 400 kHz, 93 ohm | 20000 good, 40 torn, 2 retries, 0 invalid/errors; max 6348 us |
 | `stress 20000`, 100 kHz, 93 ohm | 20000 good, 0 torn, 0 retries, 0 invalid/errors; max 24414 us |
 | `sweep 2000`, 100/300/400 kHz, x1/x2/x8 | 2000 ok at all 9 points, 0 wbad/rbad/diff |
 | `stress 1000`, 100 kHz, 93 ohm | 0 retries, 0 invalid/errors; max 24405 us |
@@ -315,6 +315,11 @@ in-flight pass overlap issue.
 - At 100 kHz one validate failure appeared in a 13185-read run: offset 64 read
   as eight `0xFF`, map CRC `FFFF`, `nack-pos 59` (FF-tail class). It did not
   reproduce in the following `stress 20000` (20000 good, 0 retries).
+- One `run full` reported T42 `FAIL` with an empty reason (map settle or cycle
+  advance) and did not reproduce: the next run was 58/58. T42 now names the
+  failing check. `stress 20000` at 400 kHz reports `RESULT: FAIL` on any retry,
+  so its 2 retries/20000 read as a failure even though they are inside the
+  1/1000 target; the run had 0 invalid and 0 errors.
 - The 22 ohm variant gave normal bus voltage but 2.79 retries/1000 at 400 kHz
   and was rejected. Power is sufficient at 3.1 V under load; no further power
   work is planned.
