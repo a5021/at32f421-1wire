@@ -111,7 +111,7 @@ PYOCD_CONN   := --pack $(PACK) -t=$(PYOCD_TARGET) -u $(PROBE)
 OPENOCD      ?= tools/openocd-at32/openocd.exe
 OPENOCD_SCRIPTS_DIR ?= tools/openocd-at32/scripts
 
-.PHONY: all clean test test-asan coverage size flash flash-stlink erase \
+.PHONY: all clean test test-asan test-bench coverage size flash flash-stlink erase \
         gdbserver debug demo
 
 all: $(BUILD)/$(TARGET).elf $(BUILD)/$(TARGET).hex $(BUILD)/$(TARGET).bin
@@ -141,6 +141,10 @@ test: $(BUILD)/test_all $(BUILD)/test_ow_hal_hw
 	$(BUILD)/test_all
 	$(BUILD)/test_ow_hal_hw
 	$(PYTHON) tools/check_regmap.py
+
+# Windows-only: fake-port tests for the bench harness (no serial hardware).
+test-bench:
+	powershell -NoProfile -ExecutionPolicy Bypass -File tools/tests/bench.tests.ps1
 
 $(BUILD)/test_all: $(HOST_SRCS) $(HOST_HDRS) | $(BUILD)
 	$(HOST_CC) $(HOST_CFLAGS) -Werror $(HOST_SRCS) -o $@

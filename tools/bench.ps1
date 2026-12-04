@@ -28,6 +28,8 @@ param(
 $root = Split-Path -Parent $PSScriptRoot
 $elf  = Join-Path $root "build\at32f421-1wire.elf"
 
+. (Join-Path $PSScriptRoot "benchlib.ps1")
+
 switch ($Profile) {
     "sweep"  { if (-not $Cmd) { $Cmd = "sweep 20000" } }
     "stress" { if (-not $Cmd) { $Cmd = "stress 20000" } }
@@ -89,18 +91,7 @@ while ((Get-Date) -lt $deadline) {
 # Abort the boot suite and wait for the prompt. The tester runs a full suite
 # at power-up, so consume all of its output here: its RESULT would otherwise
 # end the command wait below before the command produces any output.
-$ready = $false
-$deadline = (Get-Date).AddSeconds(120)
-while ((Get-Date) -lt $deadline) {
-    $p.Write([char]3)
-    Start-Sleep -Milliseconds 300
-    $c = $p.ReadExisting()
-    [void]$startup.Append($c)
-    $t = $startup.ToString()
-    # "ready" is printed once after the boot suite; "^C" is echoed by the
-    # line editor, which only runs at the prompt. Both mean it is safe to send.
-    if ($t -match "ready: \? for commands" -or $t -match '\^C') { $ready = $true; break }
-}
+$ready = Wait-BenchPrompt -Port $p -Startup $startup -TimeoutSec 120
 if (-not $ready) { $p.Close(); throw "tester did not return to the command prompt" }
 $p.ReadExisting() | Out-Null
 $p.Write([char]3); Start-Sleep -Milliseconds 300
@@ -117,26 +108,7 @@ $end = (Get-Date).AddSeconds($WaitSec)
 $buf = New-Object System.Text.StringBuilder
 [void]$buf.Append($startup.ToString())
 $resumeAt = $buf.Length
-$sweepLines = 0
-while ((Get-Date) -lt $end) {
-    Start-Sleep -Milliseconds 300
-    if (-not $p.IsOpen) { break }
-    try { $c = $p.ReadExisting() } catch { break }
-    if (-not $c) { continue }
-    [void]$buf.Append($c)
-    $post = $buf.ToString($resumeAt, $buf.Length - $resumeAt)
-    if ($post -match "RESULT:") { break }
-    if ($post -match "sweep " -and $c -match "kHz") {
-        # a full sweep is 9 points; leave after the last one
-        if ($post -notmatch "\d+ kHz 0x80 x8") {
-            # keep waiting for the final point
-        } else {
-            Start-Sleep -Milliseconds 400
-            [void]$buf.Append($p.ReadExisting())
-            break
-        }
-    }
-}
+[void](Wait-BenchResult -Port $p -Buffer $buf -ResumeAt $resumeAt -Deadline $end)
 $p.Close()
 
 $clean = ($buf.ToString() -split "`r?`n") |
