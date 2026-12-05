@@ -123,12 +123,12 @@ static uint8_t  raw_mb[REG_RAW_MB_SIZE];
  * and never has to touch the 1-Wire bus for a status refresh. */
 static void pio_store_sample(void)
 {
-    /* Use the last three RX bytes: short raw transactions (DS2431 block,
-     * DS2413 one byte) never reach them, and the valid marker lets the host
-     * detect a stale window after a long generic transfer. */
-    raw_mb[REG_RAW_RX + REG_RAW_RX_MAX - 3u - REG_RAW_BASE] = pio_status;
-    raw_mb[REG_RAW_RX + REG_RAW_RX_MAX - 2u - REG_RAW_BASE] = pio_state;
-    raw_mb[REG_RAW_RX + REG_RAW_RX_MAX - 1u - REG_RAW_BASE] = 0xA5u;
+    /* Use the last three TX bytes: EEPROM reads fill RX, and the normal TX
+     * lengths (4..9 bytes) never reach these.  A 25-byte generic transfer
+     * overwrites them, which the marker lets the host detect. */
+    raw_mb[REG_RAW_TX + REG_RAW_TX_MAX - 3u - REG_RAW_BASE] = pio_status;
+    raw_mb[REG_RAW_TX + REG_RAW_TX_MAX - 2u - REG_RAW_BASE] = pio_state;
+    raw_mb[REG_RAW_TX + REG_RAW_TX_MAX - 1u - REG_RAW_BASE] = 0xA5u;
 }
 static volatile uint8_t raw_start_req;
 static uint8_t  raw_active;
@@ -774,6 +774,13 @@ static void raw_finish(ow_status_t st, bool presence)
     ow_hal_init();
 #endif
     manager_state = MGR_WAIT;
+    /* Keep a short service window open before the next autonomous cycle.
+     * Back-to-back raw requests (for example a multi-block EEPROM read) are
+     * then accepted here instead of waiting for the next full cycle.  A
+     * pull-up-only request has no return data and keeps its exact duration. */
+    if ((raw_ctrl & MB_CTRL_PULLUP_ONLY) == 0u) {
+        ow_delay_start(200000u);
+    }
 }
 
 static bool raw_accept(void)

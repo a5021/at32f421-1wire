@@ -112,14 +112,14 @@ master) without adding a firmware command per device family.  Writing
 | `0x43` | `REG_RAW_RX_LEN` | RW | bytes to read, 0..32 |
 | `0x44..0x45` | `REG_RAW_PULLUP` | RW | strong pull-up duration, little-endian ms |
 | `0x46` | `REG_RAW_STATUS` | RO | last `ow_status_t` |
-| `0x47..0x5F` | `REG_RAW_TX` | RW | 25 transmit bytes |
+| `0x4C..0x5F` | `REG_RAW_TX` | RW | 20 transmit bytes (`0x4B` is `REG_BANK`) |
 | `0x60..0x7F` | `REG_RAW_RX` | RO | 32 receive bytes |
 
-When the manager is idle between cycles the last three RX bytes are also used
-for the periodic DS2413 PIO sample: `0x7D` = sample status (`0x00` OK,
-`0xFF` no DS2413), `0x7E` = raw PIO byte, `0x7F` = `0xA5` marker.  Short raw
-transactions never reach them; a 32-byte generic read may overwrite the
-window until the next cycle refreshes it.
+When the manager is idle between cycles the last three TX bytes are also used
+for the periodic DS2413 PIO sample: `0x5D` = sample status (`0x00` OK,
+`0xFF` no DS2413), `0x5E` = raw PIO byte, `0x5F` = `0xA5` marker.  Normal TX
+lengths (4..9 bytes) never reach them; only a full 20-byte generic transfer
+overwrites the window until the next cycle refreshes it.
 
 The raw state machine reuses the existing reset/write/read/search primitives
 and runs even while the manager is paused.  `START|SEARCH` performs a full ROM

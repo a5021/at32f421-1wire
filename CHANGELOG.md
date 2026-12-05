@@ -28,6 +28,11 @@
 - The manager watchdog now also recovers a wedged 1-Wire pass while the
   manager sits in `MGR_WAIT`; previously an active pass that never produced
   its update event held the idle wait forever and the watchdog skipped it.
+- Raw TX moved from `0x47` to `0x4C`: `0x4B` is `REG_BANK` and is handled
+  before the bank-1 mailbox routing, so the fifth TX byte of a DS2431 write
+  was silently dropped.  TX is now 20 bytes (`0x4C..0x5F`).
+- A 200 ms service window follows each raw transaction so a sequence of raw
+  requests (multi-window EEPROM reads) does not wait for a full sensor cycle.
 
 ### Tests
 - Driver and manager tests now reach every phase's `OW_BUSY` deferral, the
