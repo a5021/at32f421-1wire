@@ -495,6 +495,21 @@ static void test_fault_current_clear(void)
     TF_CHECK(!mock_strong());
 }
 
+static void test_fault_current_abort_releases(void)
+{
+    reset_all();
+    fault_unlock();
+    fault_fire(FAULT_CURRENT);
+    mock_reset();
+    start_read();
+    TF_CHECK_EQ(1u, mock_events()[mock_event_count() - 1].a);
+
+    i2c_hw_mock_set_status(STS1_BUSERR, 0u, 0x00000003u);
+    i2c_slave_poll();
+    TF_CHECK_EQ(MOCK_EV_STRONG, mock_events()[mock_event_count() - 1].kind);
+    TF_CHECK_EQ(0u, mock_events()[mock_event_count() - 1].a);
+}
+
 static void test_i2c_fault_event(void)
 {
     reset_all();
@@ -784,6 +799,7 @@ void test_i2c_slave_run(void)
     test_fault_skip_byte();
     test_fault_current();
     test_fault_current_clear();
+    test_fault_current_abort_releases();
     test_i2c_fault_event();
     test_i2c_arlost_event();
     test_i2c_ouf_event();
