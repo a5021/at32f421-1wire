@@ -58,6 +58,12 @@ void     ow_hal_read(volatile uint8_t *dst, uint16_t slots);
 /* Read two slots (search ROM id/complement pair). */
 void     ow_hal_read_pair(volatile uint8_t *dst2);
 
+/* One combined write/read ("touch") slot.  `bit` selects the low phase:
+ * 0 = OW_T_LOW0, 1 = OW_T_LOW1.  Read the sampled counter with
+ * ow_hal_touch_value() after ow_hal_done(). */
+void     ow_hal_touch(uint8_t bit);
+uint8_t  ow_hal_touch_value(void);
+
 /* Hardware-timed delay; completion through ow_hal_done(). */
 void     ow_hal_wait(uint32_t us);
 

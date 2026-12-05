@@ -52,11 +52,22 @@ invalidate the payload; validate `REG_MAP_CRC`.
 | `3`   | Clear cycle/error counters |
 | `4`   | Pause the manager at idle |
 | `5`   | Resume the manager |
+| `6`   | Software reset (returns to the autonomous manager) |
 | `7`   | Clear manager stall counters |
 | `8`   | Clear the event log |
 
 A command is queued if the manager is busy and runs when the current cycle
 reaches its idle state; a later command overwrites a still-pending one.
+
+### Raw 1-Wire mailbox (bank 1)
+
+Write `REG_BANK` (`0x4B`) to `1` to map `0x40..0x7F` to the raw mailbox
+described in `docs/register-map.md`.  Write `MB_TX_LEN`, `MB_RX_LEN`,
+`MB_PULLUP`, the TX bytes and finally `MB_CTRL = START | mode`; poll
+`MB_FLAGS.DONE`, read `MB_STATUS`/`MB_RX`, then write `REG_BANK = 0`.
+The mailbox runs while the manager is paused, which is how the Linux w1 master
+uses the bridge.  Leave the I2C bus quiet during a long transaction: the slave
+only advances its 1-Wire state machine between I2C frames.
 
 ### RTC and event log
 

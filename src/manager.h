@@ -13,7 +13,7 @@ extern "C" {
  */
 #define REG_MAGIC               0x00u
 #define REG_VERSION             0x01u
-#define BRIDGE_MAP_VERSION      0x07u
+#define BRIDGE_MAP_VERSION      0x08u
 #define REG_FLAGS               0x02u
 #define REG_DEVICES             0x03u
 #define REG_DS18B20             0x04u
@@ -72,6 +72,41 @@ extern "C" {
 #define REG_SCRATCH             0x70u
 #define REG_ROMS                0x80u
 
+/* Raw 1-Wire mailbox, visible in bank 1.  REG_BANK lives in the otherwise
+ * reserved byte 0x4B; when it is 1, addresses 0x40..0x7F are the mailbox
+ * instead of the published snapshot.  The mailbox is deliberately small and
+ * single-outstanding: a host writes the request, polls MB_FLAGS, then reads
+ * the reply.  TX is 25 bytes and RX is 32 bytes (the engine limit is 32). */
+#define REG_BANK                0x4Bu
+#define REG_RAW_BASE            0x40u
+#define REG_RAW_CTRL            0x40u
+#define REG_RAW_FLAGS           0x41u
+#define REG_RAW_TX_LEN          0x42u
+#define REG_RAW_RX_LEN          0x43u
+#define REG_RAW_PULLUP_L        0x44u
+#define REG_RAW_PULLUP_H        0x45u
+#define REG_RAW_STATUS          0x46u
+#define REG_RAW_TX              0x47u
+#define REG_RAW_TX_MAX          25u
+#define REG_RAW_RX              0x60u
+#define REG_RAW_RX_MAX          32u
+#define REG_RAW_MB_SIZE         64u
+
+#define MB_CTRL_START           0x01u
+#define MB_CTRL_STRONG          0x02u
+#define MB_CTRL_NO_RESET        0x04u
+#define MB_CTRL_RESET_ONLY      0x08u
+#define MB_CTRL_PULLUP_ONLY     0x10u
+#define MB_CTRL_SEARCH          0x20u
+#define MB_CTRL_TOUCH           0x40u
+
+#define MB_FLAG_BUSY            0x01u
+#define MB_FLAG_DONE            0x02u
+#define MB_FLAG_ERROR           0x04u
+#define MB_FLAG_PRESENCE        0x08u
+#define MB_FLAG_STRONG          0x10u
+#define MB_FLAG_NO_PRESENCE     0x20u
+
 #define FLAG_SEARCH_DONE        0x01u
 #define FLAG_SEARCH_ERROR       0x02u
 #define FLAG_BUSY               0x04u
@@ -106,6 +141,7 @@ extern "C" {
 #define FAULT_UNLOCK_KEY        0xA5u
 #define FAULT_UNLOCK_WINDOW_US  10000u
 
+#define CMD_SYSTEM_RESET        6u      /* software reset, used by host drivers */
 #define CMD_CLEAR_LOG           8u
 
 #define EVENT_POWER_ON          1u
@@ -135,7 +171,8 @@ enum {
     MGR_EEPROM,
     MGR_PUBLISH,
     MGR_WAIT,
-    MGR_POWER
+    MGR_POWER,
+    MGR_RAW
 };
 
 /* Shared register file, defined here but also visible to the I2C bridge
@@ -176,6 +213,13 @@ uint32_t manager_eep_poll_max(void);
 /* True while the I2C bridge is mid-transaction; overrides the weak stub
  * in manager.c on the real target. */
 bool manager_i2c_busy(void);
+
+/* Raw mailbox access, used by the I2C slave when REG_BANK == 1. */
+uint8_t manager_raw_read(uint8_t addr);
+void manager_raw_write(uint8_t addr, uint8_t value);
+bool manager_raw_active(void);
+uint8_t manager_raw_phase(void);
+bool manager_raw_start_pending(void);
 
 /* Test helper: force the manager state (tests only). */
 void manager_set_state_for_test(uint32_t state);

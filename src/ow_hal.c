@@ -256,6 +256,19 @@ void ow_hal_read_pair(volatile uint8_t *dst2)
     capture_arm(dst2, 2u, OW_T_LOW1, OW_T_SLOT, 1u, DMA_W_BYTE);
 }
 
+static volatile uint8_t touch_cap;
+
+void ow_hal_touch(uint8_t bit)
+{
+    capture_arm(&touch_cap, 1u, (bit != 0u) ? OW_T_LOW1 : OW_T_LOW0,
+                OW_T_SLOT, 0u, DMA_W_BYTE);
+}
+
+uint8_t ow_hal_touch_value(void)
+{
+    return touch_cap;
+}
+
 void ow_hal_wait(uint32_t us)
 {
     uint32_t n;

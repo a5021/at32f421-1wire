@@ -1,5 +1,5 @@
 /*
- * Register-map constants mirrored from src/manager.h (BRIDGE_MAP_VERSION 0x07)
+ * Register-map constants mirrored from src/manager.h (BRIDGE_MAP_VERSION 0x08)
  * and src/event_log.h. Keep in sync when the map changes.
  */
 
@@ -22,6 +22,7 @@ export const REG = {
   EEPROM_STATUS: 0x48,
   DIAG_GATE: 0x49,
   DIAG_GATE_POS: 0x4a,
+  BANK: 0x4b,
   DIAG_START: 0x4c,
   DIAG_BUS: 0x4d,
   DIAG_EARLY_NACK: 0x4e,
@@ -76,6 +77,7 @@ export function familyName(family) {
 export const CRC_SKIP = [
   [REG.FLAGS, REG.FLAGS],
   [REG.SEQ, REG.SEQ],
+  [REG.BANK, REG.BANK],
   [REG.FRAMES, REG.SPEED],
   [REG.CMD, REG.DIAG_REASON],
   [REG.DIAG_GATE, REG.DIAG_GATE_POS],

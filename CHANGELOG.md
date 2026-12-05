@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Added
+- Register-map version `0x08`: raw 1-Wire mailbox selected by `REG_BANK`
+  (`0x4B`).  `REG_BANK=1` maps `0x40..0x7F` to reset / write / read /
+  strong-pull-up / search transactions, enabling a Linux `w1` master
+  (`at32f421_w1`) and the standard `w1_therm`, `w1_ds2431`, `w1_ds2413`
+  drivers.
+- `REG_CMD=6` software reset.  Host drivers use it on unload to return the
+  bridge to its autonomous manager.
+- `tests/test_raw.c`: raw mailbox reset, byte/block read, search, strong
+  pull-up and no-reset continuation.
+
 ### Tests
 - Driver and manager tests now reach every phase's `OW_BUSY` deferral, the
   fire-refusal (`OW_PARAM`) path after a fake active engine, and the terminal

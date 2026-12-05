@@ -75,6 +75,7 @@ static uint8_t g_fail_valid;
 static bool map_volatile_index(int i)
 {
     return (i == (int)REG_FLAGS) || (i == (int)REG_SEQ) ||
+           (i == (int)REG_BANK) ||
            ((i >= (int)REG_FRAMES) && (i <= (int)REG_SPEED)) ||
            ((i >= (int)REG_CMD) && (i <= (int)REG_DIAG_REASON)) ||
            ((i >= (int)REG_DIAG_GATE) && (i <= (int)REG_DIAG_GATE_POS)) ||

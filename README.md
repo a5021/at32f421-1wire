@@ -98,7 +98,7 @@ registers, invalid-slot markers). Short summary:
 | Address | Name | Meaning |
 |---------|------|---------|
 | `0x00` | `REG_MAGIC` | `0x5A` sanity byte |
-| `0x01` | `REG_VERSION` | Register-map version `0x07` |
+| `0x01` | `REG_VERSION` | Register-map version `0x08` |
 | `0x02` | `REG_FLAGS` | Search/busy/snapshot/error/parasite-power flags |
 | `0x03` | `REG_DEVICES` | Total devices found (may exceed 16) |
 | `0x04` | `REG_DS18B20` | DS18B20 count (may exceed 16) |
@@ -112,13 +112,19 @@ registers, invalid-slot markers). Short summary:
 | `0x53..0x56` | `REG_RTC_UNIX` | Unix seconds set over I2C |
 | `0x57` | `REG_RTC_STATUS` | RTC valid/source/stale flags |
 | `0x58..0x5B` | `REG_LOG_*` | Paged 12-event journal with timestamps |
-| `0x60` | `REG_CMD` | Command: `1` rescan, `2` reread DS2431, `3` clear counters |
+| `0x60` | `REG_CMD` | Command: `1` rescan, `2` reread DS2431, `3` clear counters, `4` pause, `5` resume, `6` software reset |
 | `0x61` | `REG_SELECTED` | Sensor whose scratchpad is exposed (low nibble, writable) |
 | `0x70..0x78` | `REG_SCRATCH` | Selected DS18B20 scratchpad (9 bytes) |
 | `0x80..0xFF` | `REG_ROMS` | 16 × 8-byte ROM table |
 
 The bridge tracks the first 16 devices a search finds; unused temperature
 slots read `0x8000`/`0xFF` and unused ROM slots read all `0xFF`.
+
+Register-map version `0x08` adds a raw 1-Wire mailbox selected by
+`REG_BANK` (`0x4B`): with `REG_BANK=1`, `0x40..0x7F` exposes reset / write /
+read / strong-pull-up / search transactions. This is what the Linux
+`at32f421_w1` master uses. See `docs/register-map.md` and
+`docs/i2c-protocol.md` for the mailbox layout.
 
 Run the demo:
 

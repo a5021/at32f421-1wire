@@ -11,7 +11,7 @@
  * drift apart (a drift shows up as a phantom map/scratchpad CRC failure). */
 static inline bool map_crc_skip(uint32_t i)
 {
-    return (i == REG_FLAGS) || (i == REG_SEQ) ||
+    return (i == REG_FLAGS) || (i == REG_SEQ) || (i == REG_BANK) ||
            ((i >= REG_FRAMES) && (i <= REG_SPEED)) ||
            ((i >= REG_CMD) && (i <= REG_DIAG_REASON)) ||
            ((i >= REG_DIAG_GATE) && (i <= REG_DIAG_GATE_POS)) ||

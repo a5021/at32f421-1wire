@@ -27,7 +27,7 @@ bool manager_i2c_busy(void)
  * in manager.c's table or ranges shows up as a mismatch. */
 static bool crc_skip_byte(uint32_t i)
 {
-    return (i == REG_FLAGS) || (i == REG_SEQ) ||
+    return (i == REG_FLAGS) || (i == REG_SEQ) || (i == REG_BANK) ||
            ((i >= REG_FRAMES) && (i <= REG_SPEED)) ||
            ((i >= REG_CMD) && (i <= REG_DIAG_REASON)) ||
            ((i >= REG_DIAG_GATE) && (i <= REG_DIAG_GATE_POS)) ||
