@@ -10,6 +10,9 @@
   drivers.
 - `REG_CMD=6` software reset.  Host drivers use it on unload to return the
   bridge to its autonomous manager.
+- Raw `START|STRONG` enables the strong pull-up before the write so
+  parasite-powered DS18B20s latch Convert T; `START|TOUCH` performs a single
+  write/read slot with a short strong recovery pulse for `w1_touch_bit()`.
 - `tests/test_raw.c`: raw mailbox reset, byte/block read, search, strong
   pull-up and no-reset continuation.
 
