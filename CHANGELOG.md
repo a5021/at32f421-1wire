@@ -27,6 +27,8 @@
 - CI also builds the firmware with Make and CMake, production and
   `DIAG_BUILD=ON`, in a dedicated job. Arm GNU Toolchain 15.2.rel1 is
   restored from `actions/cache` and downloaded only when the cache is cold.
+- CI builds the RP2040 tester against Pico SDK 2.1.1 in a separate job, so a
+  tester-side compile break is caught without the bench.
 - **Hardware:** installed PA10 series resistor is 93 ohm. Measured 3.1 V at the
   DS18B20 under load in `Convert T`; the earlier below-3 V claim is withdrawn.
   The 22 ohm variant was rejected (2.79 retries/1000 at 400 kHz). Power is
