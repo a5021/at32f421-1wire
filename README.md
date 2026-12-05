@@ -6,6 +6,14 @@ non-blocking, interrupt-free 1-Wire bus (TMR1 + DMA1) and exposes the latest
 snapshot to any I2C master at address `0x42`. The repository also contains an
 RP2040 conformance tester and a Web Serial dashboard for the bridge.
 
+## Documentation
+
+- [`docs/REFERENCES.md`](docs/REFERENCES.md) - AT32F421 datasheet and reference
+  manual links. `make fetch-docs` puts them in the git-ignored
+  `docs/datasheets/` directory.
+- [`docs/STATUS.md`](docs/STATUS.md) - measured bench and acceptance state.
+- [`PROTOCOL.md`](PROTOCOL.md) - I2C register map and command protocol.
+
 ## Hardware
 
 | Signal | Pin | Notes |
