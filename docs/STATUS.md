@@ -451,3 +451,10 @@ e9ba176).
   official RM confirms `STRETCH=0` enables stretching, and a 200 us stall did
   not corrupt reads. The remaining correlation is PA10 edge activity.
 
+
+## Local reference manuals
+The Artery AT32F421 datasheet and reference manual are kept locally in
+`docs/datasheets/` (git-ignored, not published). Consult them before changing
+chip register semantics; the RM was used to confirm that `TMR1_ISTS` is rw0c
+(RM 14.6.4.5), so the `ists = 0` in `ow_hal_done()` clears the overflow flag
+as intended.

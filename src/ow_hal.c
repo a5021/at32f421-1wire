@@ -134,6 +134,9 @@ bool ow_hal_done(void)
     if ((TMR1->ists & 1u) == 0u) {             /* OVFIF */
         return false;
     }
+    /* TMR1_ISTS is rw0c (RM 14.6.4.5): writing 0 clears, writing 1 keeps.
+     * Only OVFIF is consumed here; C1IF..HALLIF have no users in this driver,
+     * so clearing them with the same write is harmless. */
     TMR1->ists = 0u;
     /* The pass is over: one-cycle mode stopped the counter at the closing
      * update event, and the CH3 compare value preloaded for that same event

@@ -16,3 +16,4 @@ __pycache__/
 .projectmem/
 .codegraph/
 bench.log
+docs/datasheets/
