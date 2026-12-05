@@ -88,7 +88,8 @@ HOST_SRCS := \
 	src/ds2431.c \
 	src/manager.c \
 	tests/test_aux_regs.c \
-	tests/test_manager.c
+	tests/test_manager.c \
+	tests/test_raw.c
 HOST_CFLAGS := -std=c11 -O1 -g -Wall -Wextra -Wshadow -Wno-unused-parameter \
                -Isrc -Iapp -Itests -Itests/mock -Itools/rp2040-tester/src
 HOST_HDRS := $(wildcard tests/*.h tests/mock/*.h)

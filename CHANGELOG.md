@@ -2,6 +2,38 @@
 
 ## Unreleased
 
+### Added
+- Register-map version `0x08`: raw 1-Wire mailbox selected by `REG_BANK`
+  (`0x4B`).  `REG_BANK=1` maps `0x40..0x7F` to reset / write / read /
+  strong-pull-up / search transactions, enabling a Linux `w1` master
+  (`at32f421_w1`) and the standard `w1_therm`, `w1_ds2431`, `w1_ds2413`
+  drivers.
+- `REG_CMD=6` software reset.  Host drivers use it on unload to return the
+  bridge to its autonomous manager.
+- Raw `START|STRONG` enables the strong pull-up before the write so
+  parasite-powered DS18B20s latch Convert T; `START|TOUCH` performs a single
+  write/read slot with a short strong recovery pulse for `w1_touch_bit()`.
+- `MB_CTRL_RESET_AFTER` aborts a DS2431 scratchpad readback and releases the
+  bus.  `CMD=9` stages 8 data bytes + a block number in the raw TX buffer and
+  runs the firmware DS2431 write/verify/copy state machine; `REG_CMD` reports
+  `0x40` running / `0x80` success / `0x81` failure and `FLAG_EEPROM_WRITE`
+  marks the last success.
+- Periodic DS2413 PIO sampling each manager cycle, mirrored into the last
+  three raw-mailbox RX bytes (`status`, `raw`, `0xA5`) so a host can read the
+  latest PIO byte without starting a 1-Wire transaction.
+- `tests/test_raw.c`: raw mailbox reset, byte/block read, search, strong
+  pull-up and no-reset continuation.
+
+### Fixed
+- The manager watchdog now also recovers a wedged 1-Wire pass while the
+  manager sits in `MGR_WAIT`; previously an active pass that never produced
+  its update event held the idle wait forever and the watchdog skipped it.
+- Raw TX moved from `0x47` to `0x4C`: `0x4B` is `REG_BANK` and is handled
+  before the bank-1 mailbox routing, so the fifth TX byte of a DS2431 write
+  was silently dropped.  TX is now 20 bytes (`0x4C..0x5F`).
+- A 200 ms service window follows each raw transaction so a sequence of raw
+  requests (multi-window EEPROM reads) does not wait for a full sensor cycle.
+
 ### Tests
 - Driver and manager tests now reach every phase's `OW_BUSY` deferral, the
   fire-refusal (`OW_PARAM`) path after a fake active engine, and the terminal

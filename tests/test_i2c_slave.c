@@ -474,7 +474,7 @@ static void test_fault_skip_byte(void)
     i2c_hw_mock_reset();
     start_read();
     TF_CHECK_EQ(MOCK_EVT_DT_WRITE, i2c_hw_mock_event(i2c_mock_event_count - 1u).type);
-    TF_CHECK_EQ(0x07u, i2c_hw_mock_event(i2c_mock_event_count - 1u).a);
+    TF_CHECK_EQ(0x08u, i2c_hw_mock_event(i2c_mock_event_count - 1u).a);
 }
 
 static void test_fault_current_clear(void)

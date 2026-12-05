@@ -15,5 +15,6 @@ void test_rtc_run(void);
 void test_event_log_run(void);
 void test_aux_regs_run(void);
 void test_manager_run(void);
+void test_raw_run(void);
 
 #endif /* SUITES_H */

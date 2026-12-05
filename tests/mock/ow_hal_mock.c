@@ -775,6 +775,24 @@ void ow_hal_read_pair(volatile uint8_t *dst2)
     log_ev(MOCK_EV_READ_PAIR, (uint32_t)id_bit, (uint32_t)cmp_bit);
 }
 
+static volatile uint8_t mock_touch_cap;
+
+void ow_hal_touch(uint8_t bit)
+{
+    if (bit != 0u) {
+        ow_hal_read(&mock_touch_cap, 1u);
+    } else {
+        static const uint8_t pulse = OW_T_LOW0;
+        ow_hal_feed(&pulse, 1u);
+        mock_touch_cap = 5u;
+    }
+}
+
+uint8_t ow_hal_touch_value(void)
+{
+    return mock_touch_cap;
+}
+
 void ow_hal_wait(uint32_t us)
 {
     int i;

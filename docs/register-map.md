@@ -10,7 +10,7 @@ are byte offsets within the `0x42` slave (7-bit address `0x42`, transmitted as
 | Address | Size | Name | Meaning |
 |---------|------|------|---------|
 | `0x00` | 1 | `REG_MAGIC` | `0x5A` — sanity byte the master should check first |
-| `0x01` | 1 | `REG_VERSION` | Register-map version, `0x07` |
+| `0x01` | 1 | `REG_VERSION` | Register-map version, `0x08` |
 | `0x02` | 1 | `REG_FLAGS` | Status flags (see below) |
 | `0x03` | 1 | `REG_DEVICES` | Total devices found by search (may exceed 16) |
 | `0x04` | 1 | `REG_DS18B20` | DS18B20 count (may exceed 16) |
@@ -26,7 +26,7 @@ are byte offsets within the `0x42` slave (7-bit address `0x42`, transmitted as
 | `0x40..0x47` | 8 | `REG_EEPROM` | Last DS2431 read block |
 | `0x48` | 1 | `REG_EEPROM_STATUS` | DS2431 status (`0x00` = OK, `0xFF` = invalid) |
 | `0x49..0x4A` | 2 | `REG_DIAG_GATE*` | STOPF refused during a live transmit: event count and last `tx_index` |
-| `0x4B` | 1 | — | Reserved, reads `0x00`, covered by map CRC |
+| `0x4B` | 1 | `REG_BANK` | `0` = normal map, `1` = raw mailbox at `0x40..0x7F` (writable) |
 | `0x4C..0x4D` | 2 | `REG_DIAG_START/BUS` | STARTF/BUSERR observed while a software frame was open, once per frame |
 | `0x4E..0x4F` | 2 | `REG_DIAG_EARLY_NACK*` | ACKFAIL after byte 128 but before the last map byte: event count and last `tx_index` |
 | `0x50..0x52` | 3 | `REG_DIAG_ABORT/NACK_POS` | Hardware-abort count/position and last ACKFAIL after byte 16 but before byte 255 |
@@ -35,7 +35,7 @@ are byte offsets within the `0x42` slave (7-bit address `0x42`, transmitted as
 | `0x58` | 1 | `REG_LOG_OFFSET` | Byte offset into the 256-byte event-log blob; writable |
 | `0x59..0x5B` | 3 | `REG_LOG_DATA` | Three-byte event-log read window |
 | `0x5C..0x5F` | 4 | — | Reserved, reads `0x00`, covered by map CRC |
-| `0x60` | 1 | `REG_CMD` | `1` rescan, `2` reread DS2431, `3` clear counters, `4` pause, `5` resume, `8` clear event log (writable) |
+| `0x60` | 1 | `REG_CMD` | `1` rescan, `2` reread DS2431, `3` clear counters, `4` pause, `5` resume, `6` software reset, `7` clear stall counters, `8` clear event log, `9` DS2431 block write (writable) |
 | `0x61` | 1 | `REG_SELECTED` | Low nibble selects the sensor whose scratchpad is exposed; latched at STOP (writable) |
 | `0x62` | 1 | `REG_FAULT` | One-shot fault injection, see below (writable) |
 | `0x63` | 2 | `REG_MAP_CRC` | CRC-16/CCITT over the snapshot, little-endian |
@@ -65,6 +65,7 @@ are byte offsets within the `0x42` slave (7-bit address `0x42`, transmitted as
 | 4 | `0x10` | `FLAG_EEPROM_OK` | DS2431 read succeeded |
 | 5 | `0x20` | `FLAG_TEMP_ERROR` | At least one temperature error this cycle |
 | 6 | `0x40` | `FLAG_BUS_PARASITE` | Read Power Supply found at least one parasite-powered DS18B20 |
+| 7 | `0x80` | `FLAG_EEPROM_WRITE` | Last `CMD=9` DS2431 block write succeeded |
 
 ## RTC (`0x53..0x57`)
 
@@ -95,6 +96,54 @@ another family:
 | Slot | Temperature (`0x10 + 2i`) | Status (`0x30 + i`) | ROM (`0x80 + 8j`) |
 |------|---------------------------|---------------------|-------------------|
 | unused | `0x8000` (invalid) | `0xFF` | all `0xFF` |
+
+## Raw 1-Wire mailbox (bank 1)
+
+Writing `REG_BANK = 1` maps `0x40..0x7F` to a raw-transaction mailbox.  This
+lets a host run arbitrary 1-Wire byte sequences (needed by the Linux `w1`
+master) without adding a firmware command per device family.  Writing
+`REG_BANK = 0` restores the normal map.
+
+| Offset | Name | Access | Meaning |
+|--------|------|--------|---------|
+| `0x40` | `REG_RAW_CTRL` | RW | `START`, `STRONG`, `NO_RESET`, `RESET_ONLY`, `PULLUP_ONLY`, `SEARCH`, `TOUCH`, `RESET_AFTER` |
+| `0x41` | `REG_RAW_FLAGS` | RO | `BUSY`, `DONE`, `ERROR`, `PRESENCE`, `STRONG`, `NO_PRESENCE` |
+| `0x42` | `REG_RAW_TX_LEN` | RW | bytes to write, 0..25 |
+| `0x43` | `REG_RAW_RX_LEN` | RW | bytes to read, 0..32 |
+| `0x44..0x45` | `REG_RAW_PULLUP` | RW | strong pull-up duration, little-endian ms |
+| `0x46` | `REG_RAW_STATUS` | RO | last `ow_status_t` |
+| `0x4C..0x5F` | `REG_RAW_TX` | RW | 20 transmit bytes (`0x4B` is `REG_BANK`) |
+| `0x60..0x7F` | `REG_RAW_RX` | RO | 32 receive bytes |
+
+When the manager is idle between cycles the last three TX bytes are also used
+for the periodic DS2413 PIO sample: `0x5D` = sample status (`0x00` OK,
+`0xFF` no DS2413), `0x5E` = raw PIO byte, `0x5F` = `0xA5` marker.  Normal TX
+lengths (4..9 bytes) never reach them; only a full 20-byte generic transfer
+overwrites the window until the next cycle refreshes it.
+
+The raw state machine reuses the existing reset/write/read/search primitives
+and runs even while the manager is paused.  `START|SEARCH` performs a full ROM
+search and republishes the map.  `START|STRONG` enables the strong pull-up
+before the write (parasite-powered DS18B20s must latch Convert T while the bus
+is powered) and holds it for `REG_RAW_PULLUP` milliseconds after the transfer.
+`START|PULLUP_ONLY` only holds the pull-up.  `START|TOUCH` performs one
+combined write/read slot: the bit from `REG_RAW_TX[0]` selects the low phase
+(`OW_T_LOW0` for 0, `OW_T_LOW1` for 1) and `REG_RAW_RX[0]` returns the sampled
+bit; a short strong recovery pulse follows so the next reset does not start on
+a low line.  This is what `w1_touch_bit()` needs (for example `w1_therm`'s
+power-mode probe).  `RESET_AFTER` issues a 1-Wire reset after the TX/RX; this
+aborts a DS2431 scratchpad readback and releases the bus.  The host should
+leave the bus quiet while a transaction is running: the I2C slave only
+services `manager_poll()` between frames.
+
+### DS2431 block write (`CMD=9`)
+
+Stage the 8 data bytes in `REG_RAW_TX[0..7]` and the block number (0..15) in
+`REG_RAW_TX[8]`, then write `REG_CMD=9`.  The manager copies the staging at
+command latch and runs `ds2431_write_start`/`ds2431_write_poll` (Write
+Scratchpad → read/verify → Copy Scratchpad).  `REG_CMD` reads `0x40` while
+running, `0x80` on success and `0x81` on failure; on success
+`FLAG_EEPROM_WRITE` is set and `REG_EEPROM_STATUS` is `0`.
 
 ## Snapshot consistency
 
@@ -194,6 +243,7 @@ computing the same CRC:
 | `0x4E..0x4F` | live early-NACK diagnostics |
 | `0x50..0x52` | live hardware-abort and ACKFAIL-position diagnostics |
 | `0x53..0x5B` | live RTC and event-log window |
+| `0x4B` | `REG_BANK`: host-owned bank selector |
 | `0x60..0x6F` | command latch, selection, fault, the CRC itself and the live diagnostics |
 | `0x79..0x7F` | worst-step and EEPROM timing counters, live |
 
@@ -203,9 +253,10 @@ guarantees the CRC matches.
 
 ## Writable registers
 
-Only `REG_SPEED` (`0x0F`), `REG_RTC_UNIX` (`0x53..0x56`),
-`REG_LOG_OFFSET` (`0x58`), `REG_CMD` (`0x60`), `REG_SELECTED` (`0x61`) and
-`REG_FAULT` (`0x62`) accept writes. `REG_SPEED`, `REG_RTC_UNIX`, `REG_CMD` and
+Only `REG_SPEED` (`0x0F`), `REG_BANK` (`0x4B`), `REG_RTC_UNIX`
+(`0x53..0x56`), `REG_LOG_OFFSET` (`0x58`), `REG_CMD` (`0x60`),
+`REG_SELECTED` (`0x61`) and `REG_FAULT` (`0x62`) accept writes, plus the raw
+mailbox registers while `REG_BANK=1`. `REG_SPEED`, `REG_RTC_UNIX`, `REG_CMD` and
 `REG_SELECTED` are staged and dispatched from the main loop at the next idle
 point, not synchronously between STOP and the next address. If a new address
 arrives first, the previous transaction's pending dispatch is dropped. An

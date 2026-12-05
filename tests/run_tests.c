@@ -17,5 +17,6 @@ int main(void)
     TF_RUN(test_event_log_run);
     TF_RUN(test_aux_regs_run);
     TF_RUN(test_manager_run);
+    TF_RUN(test_raw_run);
     return tf_summary();
 }

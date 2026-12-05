@@ -52,6 +52,7 @@ static bool     recovery_candidate;
 static uint32_t recovery_candidate_ms;
 
 static uint32_t reg_ptr;
+static uint8_t  g_bank;
 static uint32_t rx_mode;
 static uint32_t tx_mode;
 static const uint8_t *tx_map;
@@ -125,6 +126,13 @@ static uint8_t reg_byte(uint32_t addr)
 {
     uint8_t aux_value;
 
+    if ((addr & 0xFFu) == REG_BANK) {
+        return g_bank;
+    }
+    if ((g_bank == 1u) && (addr >= REG_RAW_BASE) &&
+        (addr < (REG_RAW_BASE + REG_RAW_MB_SIZE))) {
+        return manager_raw_read((uint8_t)addr);
+    }
     if (aux_regs_read((uint8_t)addr, &aux_value)) {
         return aux_value;
     }
@@ -455,7 +463,10 @@ void i2c_slave_dispatch_pending(void)
         uint8_t cmd = dispatch_cmd;
 
         dispatch_cmd_pending = false;
-        if (cmd == 3u) {
+        if (cmd == CMD_SYSTEM_RESET) {
+            system_reset_pending = true;
+            return;
+        } else if (cmd == 3u) {
             health_clear();
         } else if (cmd == 7u) {
             max_cycles = 0u;
@@ -487,6 +498,7 @@ static void i2c_abort_frame(void)
     i2c_hw_abort();
 
     reg_ptr = 0u;
+    g_bank = 0u;
     rx_mode = 0u;
     tx_mode = 0u;
     first_byte = 0u;
@@ -701,7 +713,12 @@ static void i2c_poll_frame(void)
         } else {
             /* Snapshot bytes are read-only. Control bytes are latched or
              * staged here; the pointer still advances on block writes. */
-            if (!aux_regs_write((uint8_t)reg_ptr, value)) {
+            if (reg_ptr == REG_BANK) {
+                g_bank = (uint8_t)(value & 1u);
+            } else if ((g_bank == 1u) && (reg_ptr >= REG_RAW_BASE) &&
+                       (reg_ptr < (REG_RAW_BASE + REG_RAW_MB_SIZE))) {
+                manager_raw_write((uint8_t)reg_ptr, value);
+            } else if (!aux_regs_write((uint8_t)reg_ptr, value)) {
                 if (reg_ptr == REG_SPEED) {
                     if (value <= 1u) {
                         g_regs[REG_SPEED] = value;
@@ -842,6 +859,7 @@ void i2c_slave_recover(uint32_t now_ms)
     recovery_candidate = false;
 
     reg_ptr = 0u;
+    g_bank = 0u;
     rx_mode = 0u;
     tx_mode = 0u;
     first_byte = 0u;
@@ -898,6 +916,7 @@ void i2c_slave_init(uint32_t reset_cause)
     health_clear();
     g_health |= reset_cause & (HEALTH_WDT_RESET | HEALTH_SW_RESET);
     reg_ptr = 0u;
+    g_bank = 0u;
     rx_mode = 0u;
     tx_mode = 0u;
     first_byte = 0u;
