@@ -331,10 +331,16 @@ in-flight pass overlap issue.
   I2C address match without checking `ow_active`, and `ow_hal_strong_pullup(true)`
   issued a software update event (UG) plus cleared `TMR1->ists` while a
   one-cycle pass could be in flight — the exact hazard already guarded in
-  `pullup(false)`. Live diagnostics (`REG_DIAG_OW_ACTIVE`..`REG_DIAG_OW_PHASE2`,
-  `ow_reprog` counter, `EVENT_MGR_STATE_DETAIL`) and a `repro` tester command
+  `pullup(false)`. Live diagnostics (`REG_DIAG_OW_STATE`, `REG_DIAG_OW_REPROG`,
+  `REG_DIAG_OW_PHASE`, `REG_DIAG_MGR`, all in the free `0x5C..0x5F` window),
+  the `ow_reprog` counter, `EVENT_MGR_STATE_DETAIL`, and a `repro` tester command
   were added to confirm or refute it; `ow_hal` now refuses to reprogram while
   active. Watchdog recovery remains as backstop.
+- The first placement of those diagnostics at `0x71..0x77` overlapped the
+  9-byte scratchpad published at `REG_SCRATCH` `0x70..0x78`, so scratchpad reads
+  returned diagnostic bytes and T27/T28/T29/T55 failed. Moved them to
+  `0x5C..0x5F`; `run quick` 50/50, `run full` 58/58, `stress 20000` 400 kHz
+  20000 good / 0 retries, 100 kHz 20000 good / 0 retries.
 
 ## Next
 

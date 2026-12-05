@@ -523,16 +523,18 @@ static void stress_loop(uint32_t count, int mode, const char *label)
             printf("ouf last pos %u ptr %02X\n", op[0], op[1]);
         }
         {
-            uint8_t ow[2] = { 0u, 0u };
-            uint8_t fault = 0u;
-            uint8_t mgrflags = 0u;
+            uint8_t state = 0u;
+            uint8_t reprog = 0u;
             uint8_t owphase = 0u;
-            if (bus_read_reg(REG_DIAG_OW_ACTIVE, ow, sizeof(ow)) == (int)sizeof(ow)) {
-                (void)bus_read_reg(REG_DIAG_FAULT_ARMED, &fault, 1u);
-                (void)bus_read_reg(REG_DIAG_MGR_FLAGS, &mgrflags, 1u);
+            uint8_t mgr = 0u;
+            if (bus_read_reg(REG_DIAG_OW_STATE, &state, 1u) == 1) {
+                (void)bus_read_reg(REG_DIAG_OW_REPROG, &reprog, 1u);
                 (void)bus_read_reg(REG_DIAG_OW_PHASE, &owphase, 1u);
-                printf("ow diag: active %u reprog %u fault %u mgrflags 0x%02X owphase 0x%02X\n",
-                       ow[0], ow[1], fault, mgrflags, owphase);
+                (void)bus_read_reg(REG_DIAG_MGR, &mgr, 1u);
+                printf("ow diag: state 0x%02X active %u forced %u fault %u "
+                       "reprog %u owphase 0x%02X mgr 0x%02X\n",
+                       state, state & 1u, (state >> 1) & 1u, (state >> 2) & 0x0Fu,
+                       reprog, owphase, mgr);
             }
         }
     }
@@ -1021,29 +1023,34 @@ void suite_stress(void)
 
 void repro_run(void)
 {
-    uint8_t ow[2];
-    uint8_t fault = 0u;
-    uint8_t mgrflags = 0u;
+    uint8_t state = 0u;
+    uint8_t reprog = 0u;
     uint8_t owphase = 0u;
+    uint8_t mgr = 0u;
 
     printf("repro: arming MGR_STALL to force a 10 s convert delay\n");
     (void)bus_fault(FAULT_MGR_STALL);
     sleep_ms(50u);
 
-    printf("repro: arming FAULT_CURRENT\n");
-    (void)bus_fault(FAULT_CURRENT);
+    printf("repro: arming FAULT_EDGES\n");
+    (void)bus_fault(FAULT_EDGES);
     sleep_ms(10u);
 
     printf("repro: triggering an address match during the delay\n");
-    (void)bus_read_reg(REG_SEQ, ow, 1u);
+    {
+        uint8_t seq = 0u;
+        (void)bus_read_reg(REG_SEQ, &seq, 1u);
+    }
 
     sleep_ms(50u);
-    if (bus_read_reg(REG_DIAG_OW_ACTIVE, ow, sizeof(ow)) == (int)sizeof(ow)) {
-        (void)bus_read_reg(REG_DIAG_FAULT_ARMED, &fault, 1u);
-        (void)bus_read_reg(REG_DIAG_MGR_FLAGS, &mgrflags, 1u);
+    if (bus_read_reg(REG_DIAG_OW_STATE, &state, 1u) == 1) {
+        (void)bus_read_reg(REG_DIAG_OW_REPROG, &reprog, 1u);
         (void)bus_read_reg(REG_DIAG_OW_PHASE, &owphase, 1u);
-        printf("repro: ow_active %u reprog %u fault %u mgrflags 0x%02X owphase 0x%02X\n",
-               ow[0], ow[1], fault, mgrflags, owphase);
+        (void)bus_read_reg(REG_DIAG_MGR, &mgr, 1u);
+        printf("repro: state 0x%02X (active %u forced %u fault %u) reprog %u "
+               "owphase 0x%02X mgr 0x%02X\n",
+               state, state & 1u, (state >> 1) & 1u, (state >> 2) & 0x0Fu,
+               reprog, owphase, mgr);
     }
     printf("repro: done\n");
 }

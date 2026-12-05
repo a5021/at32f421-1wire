@@ -20,6 +20,7 @@ uint16_t map_crc16(const uint8_t *map)
             ((i >= (int)REG_DIAG_START) && (i <= (int)REG_DIAG_BUS)) ||
             ((i >= (int)REG_DIAG_EARLY_NACK) && (i <= (int)REG_DIAG_EARLY_NACK_POS)) ||
             ((i >= (int)REG_DIAG_ABORT) && (i <= (int)REG_DIAG_NACK_POS)) ||
+            ((i >= (int)REG_DIAG_OW_STATE) && (i <= (int)REG_DIAG_MGR)) ||
             ((i >= (int)REG_RTC_UNIX) && (i <= (int)REG_LOG_DATA + 2)) ||
             ((i >= (int)REG_MAX_STEP) && (i <= (int)REG_EEP_POLL))) {
             continue;

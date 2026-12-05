@@ -47,13 +47,17 @@
   2 retries, 0 invalid/errors, max 6348 us.
 - T42 failed once with an empty reason and passed on the rerun (58/58). It now
   names the failing check instead of printing a blank cause.
-- **Freeze investigation:** added live OW diagnostics (`REG_DIAG_OW_ACTIVE`,
-  `REG_DIAG_OW_REPROG`, `REG_DIAG_FAULT_ARMED`, `REG_DIAG_MGR_FLAGS`,
-  `REG_DIAG_MGR_POS`, `REG_DIAG_OW_PHASE`, `REG_DIAG_OW_PHASE2`), an
-  `EVENT_MGR_STATE_DETAIL` journal record, an `ow_reprog` reprogram counter,
-  host contract tests, and a `repro` tester command. `ow_hal` now refuses to
-  reprogram the timer while a pass is active; `pullup(true)` no longer issues UG
-  or clears the completion flag mid-pass.
+- **Freeze investigation:** added live OW diagnostics (`REG_DIAG_OW_STATE`,
+  `REG_DIAG_OW_REPROG`, `REG_DIAG_OW_PHASE`, `REG_DIAG_MGR`) in the free
+  `0x5C..0x5F` window, an `EVENT_MGR_STATE_DETAIL` journal record, an
+  `ow_reprog` reprogram counter, host contract tests, and a `repro` tester
+  command. `ow_hal` now refuses to reprogram the timer while a pass is active;
+  `pullup(true)` no longer issues UG or clears the completion flag mid-pass.
+- **Fixed:** those diagnostics were first placed at `0x71..0x77`, inside the
+  9-byte scratchpad block at `0x70..0x78`; scratchpad reads then returned
+  diagnostic bytes and T27/T28/T29/T55 failed. Moved to `0x5C..0x5F`. Verified:
+  `run quick` 50/50, `run full` 58/58, `stress 20000` 400 kHz and 100 kHz both
+  20000 good / 0 retries.
 
 ### Changed
 - **Build:** firmware targets compile at `-O3` with LTO applied at link time in

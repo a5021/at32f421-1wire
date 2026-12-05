@@ -52,14 +52,12 @@ extern "C" {
 #define REG_DIAG_ABORT          0x50u   /* hardware frame aborts */
 #define REG_DIAG_ABORT_POS      0x51u   /* tx_index of the last hardware abort */
 #define REG_DIAG_NACK_POS       0x52u   /* tx_index of the last early NACK */
-/* Live diagnostics for the ow_active / freeze investigation. */
-#define REG_DIAG_OW_ACTIVE      0x76u   /* b0: ow_active, b1: forced_pullup */
-#define REG_DIAG_OW_REPROG      0x77u   /* TMR1 reprogrammed while ow_active, sat. */
-#define REG_DIAG_FAULT_ARMED    0x71u   /* fault flags + last armed code */
-#define REG_DIAG_MGR_FLAGS      0x72u   /* power/convert/read/eeprom started */
-#define REG_DIAG_MGR_POS        0x73u   /* low nibble read_dev, high read_sensor */
-#define REG_DIAG_OW_PHASE       0x74u   /* low nibble sensor.phase, high sensor.stage */
-#define REG_DIAG_OW_PHASE2      0x75u   /* low nibble eeprom.phase, high eeprom.mode */
+/* Live diagnostics for the ow_active / freeze investigation.  0x5C..0x5F are
+ * free; 0x70..0x78 is the 9-byte scratchpad, so these must not live there. */
+#define REG_DIAG_OW_STATE       0x5Cu   /* b0 ow_active, b1 forced_pullup, b2..b5 fault */
+#define REG_DIAG_OW_REPROG      0x5Du   /* TMR1 reprogrammed while ow_active, sat. */
+#define REG_DIAG_OW_PHASE       0x5Eu   /* low nibble sensor.phase, high sensor.stage */
+#define REG_DIAG_MGR            0x5Fu   /* low nibble started flags, high read_dev */
 #define REG_RTC_UNIX            0x53u   /* 0x53..0x56, Unix seconds, writable */
 #define REG_RTC_STATUS          0x57u
 #define REG_LOG_OFFSET          0x58u   /* writable byte offset into event log */

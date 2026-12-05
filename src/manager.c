@@ -275,7 +275,7 @@ static bool crc_skip(uint32_t i)
            ((i >= REG_DIAG_START) && (i <= REG_DIAG_BUS)) ||
            ((i >= REG_DIAG_EARLY_NACK) && (i <= REG_DIAG_EARLY_NACK_POS)) ||
            ((i >= REG_DIAG_ABORT) && (i <= REG_DIAG_NACK_POS)) ||
-           ((i >= REG_DIAG_FAULT_ARMED) && (i <= REG_DIAG_OW_REPROG)) ||
+           ((i >= REG_DIAG_OW_STATE) && (i <= REG_DIAG_MGR)) ||
            ((i >= REG_RTC_UNIX) && (i <= REG_LOG_DATA + 2u)) ||
            ((i >= REG_MAX_STEP) && (i <= REG_EEP_POLL));
 }
