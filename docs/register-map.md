@@ -116,14 +116,16 @@ master) without adding a firmware command per device family.  Writing
 
 The raw state machine reuses the existing reset/write/read/search primitives
 and runs even while the manager is paused.  `START|SEARCH` performs a full ROM
-search and republishes the map.  `START|STRONG` holds the strong pull-up for
-`REG_RAW_PULLUP` milliseconds after the transfer.  `START|PULLUP_ONLY` only
-holds the pull-up.  `START|TOUCH` performs one combined write/read slot: the
-bit from `REG_RAW_TX[0]` selects the low phase (`OW_T_LOW0` for 0,
-`OW_T_LOW1` for 1) and `REG_RAW_RX[0]` returns the sampled bit.  This is what
-`w1_touch_bit()` needs (for example `w1_therm`'s power-mode probe).  The host
-should leave the bus quiet while a transaction is running: the I2C slave only
-services `manager_poll()` between frames.
+search and republishes the map.  `START|STRONG` enables the strong pull-up
+before the write (parasite-powered DS18B20s must latch Convert T while the bus
+is powered) and holds it for `REG_RAW_PULLUP` milliseconds after the transfer.
+`START|PULLUP_ONLY` only holds the pull-up.  `START|TOUCH` performs one
+combined write/read slot: the bit from `REG_RAW_TX[0]` selects the low phase
+(`OW_T_LOW0` for 0, `OW_T_LOW1` for 1) and `REG_RAW_RX[0]` returns the sampled
+bit; a short strong recovery pulse follows so the next reset does not start on
+a low line.  This is what `w1_touch_bit()` needs (for example `w1_therm`'s
+power-mode probe).  The host should leave the bus quiet while a transaction is
+running: the I2C slave only services `manager_poll()` between frames.
 
 ## Snapshot consistency
 
