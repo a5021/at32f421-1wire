@@ -42,6 +42,33 @@ static uint8_t  eeprom_write_data[8];
 static uint8_t  eeprom_write_block;
 static uint32_t eeprom_write_started;
 static uint8_t  eeprom_write_ok;
+static uint8_t  pio_mode;           /* CMD_PIO_READ / CMD_PIO_WRITE */
+static uint8_t  pio_write_value;
+static uint8_t  pio_value;
+static uint8_t  pio_phase;
+static uint32_t pio_started;
+static uint8_t  pio_state;          /* last DS2413 sample, published */
+static uint8_t  pio_status;         /* 0 = valid, 0xFF = no device */
+static uint8_t  pio_sample_phase;
+static bool     pio_sample_started;
+
+enum {
+    PIO_RESET_ARM = 0,
+    PIO_RESET_WAIT,
+    PIO_WRITE_ARM,
+    PIO_WRITE_WAIT,
+    PIO_READ_WAIT,
+    PIO_DONE
+};
+
+enum {
+    PIO_SAMPLE_RESET = 0,
+    PIO_SAMPLE_RESET_WAIT,
+    PIO_SAMPLE_WRITE,
+    PIO_SAMPLE_WRITE_WAIT,
+    PIO_SAMPLE_READ,
+    PIO_SAMPLE_DONE
+};
 
 static uint32_t manager_state;
 static uint8_t  pause_requested;
@@ -65,6 +92,7 @@ static uint32_t wait_cycles;        /* MGR_WAIT passes since the last search */
 static uint8_t  rescan_auto;        /* this search was periodic, keep readings */
 
 #define MGR_STALL_MS             2000u
+#define MGR_WAIT_STALL_MS        8000u
 #define MGR_STALL_RESET_WINDOW   60000u
 #define MGR_STALL_MAX_RESETS     3u
 
@@ -89,6 +117,19 @@ static uint32_t g_cmd;
  * 0x40..0x7F; the manager copies a request into the raw_* working state when
  * it accepts it, so the host can read the reply immediately after DONE. */
 static uint8_t  raw_mb[REG_RAW_MB_SIZE];
+
+/* The published map has no spare byte, so the periodic DS2413 sample is kept
+ * in the raw-mailbox RX window: the driver reads it with a plain bank-1 read
+ * and never has to touch the 1-Wire bus for a status refresh. */
+static void pio_store_sample(void)
+{
+    /* Use the last three RX bytes: short raw transactions (DS2431 block,
+     * DS2413 one byte) never reach them, and the valid marker lets the host
+     * detect a stale window after a long generic transfer. */
+    raw_mb[REG_RAW_RX + REG_RAW_RX_MAX - 3u - REG_RAW_BASE] = pio_status;
+    raw_mb[REG_RAW_RX + REG_RAW_RX_MAX - 2u - REG_RAW_BASE] = pio_state;
+    raw_mb[REG_RAW_RX + REG_RAW_RX_MAX - 1u - REG_RAW_BASE] = 0xA5u;
+}
 static volatile uint8_t raw_start_req;
 static uint8_t  raw_active;
 static uint8_t  raw_ctrl;
@@ -182,6 +223,15 @@ void manager_command(uint8_t cmd)
         eeprom_write_block = raw_mb[REG_RAW_TX - REG_RAW_BASE + 8u];
         eeprom_write_ok = 0u;
         g_regs[REG_CMD] = 0x40u;    /* running */
+        g_cmd = cmd;
+        return;
+    }
+    if ((cmd == CMD_PIO_READ) || (cmd == CMD_PIO_WRITE)) {
+        pio_mode = cmd;
+        pio_write_value = raw_mb[REG_RAW_TX - REG_RAW_BASE];
+        pio_started = 0u;
+        pio_phase = PIO_RESET_ARM;
+        g_regs[REG_CMD] = 0x40u;
         g_cmd = cmd;
         return;
     }
@@ -315,10 +365,20 @@ void manager_init(void)
     eeprom_write_block = 0u;
     eeprom_write_started = 0u;
     eeprom_write_ok = 0u;
+    pio_mode = 0u;
+    pio_write_value = 0u;
+    pio_value = 0u;
+    pio_phase = PIO_DONE;
+    pio_started = 0u;
+    pio_state = 0u;
+    pio_status = 0xFFu;
+    pio_sample_phase = PIO_SAMPLE_DONE;
+    pio_sample_started = false;
     clear_results();
 
     memset(raw_mb, 0, sizeof(raw_mb));
     raw_mb[REG_RAW_STATUS - REG_RAW_BASE] = (uint8_t)OW_OK;
+    pio_store_sample();
     raw_start_req = 0u;
     raw_active = 0u;
     raw_ctrl = 0u;
@@ -1134,6 +1194,13 @@ void manager_poll(void)
             map_live[REG_FLAGS] |= FLAG_BUSY;
             return;
         }
+        if ((cmd == CMD_PIO_READ) || (cmd == CMD_PIO_WRITE)) {
+            pio_started = 0u;
+            pio_phase = PIO_RESET_ARM;
+            manager_state = MGR_PIO;
+            map_live[REG_FLAGS] |= FLAG_BUSY;
+            return;
+        }
         return;
     }
 
@@ -1282,13 +1349,17 @@ void manager_poll(void)
             if ((found == 0u) || ow_hal_busy()) {
                 if (found == 0u) {
                     eeprom_status = 0xFFu;
-                    manager_state = MGR_PUBLISH;
+                    pio_sample_phase = PIO_SAMPLE_RESET;
+                    pio_sample_started = false;
+                    manager_state = MGR_PIO_SAMPLE;
                 }
                 return;
             }
             if (!ds2431_read_start(&eeprom, roms[i], 0u, eeprom_data, 8u)) {
                 eeprom_status = 0xFFu;
-                manager_state = MGR_PUBLISH;
+                pio_sample_phase = PIO_SAMPLE_RESET;
+                pio_sample_started = false;
+                manager_state = MGR_PIO_SAMPLE;
                 return;
             }
             d = NOW_CYCLES() - t0;
@@ -1313,7 +1384,9 @@ void manager_poll(void)
         }
         eeprom_status = (uint8_t)st;
         eeprom_started = 0;
-        manager_state = MGR_PUBLISH;
+        pio_sample_phase = PIO_SAMPLE_RESET;
+        pio_sample_started = false;
+        manager_state = MGR_PIO_SAMPLE;
         break;
     }
 
@@ -1329,7 +1402,9 @@ void manager_poll(void)
                 eeprom_status = (uint8_t)OW_PARAM;
                 eeprom_write_ok = 0u;
                 g_regs[REG_CMD] = 0x81u;
-                manager_state = MGR_PUBLISH;
+                pio_sample_phase = PIO_SAMPLE_RESET;
+                pio_sample_started = false;
+                manager_state = MGR_PIO_SAMPLE;
                 break;
             }
             for (i = 0u; (i < device_count) && (i < DEV_MAX); i++) {
@@ -1342,7 +1417,9 @@ void manager_poll(void)
                 eeprom_status = 0xFFu;
                 eeprom_write_ok = 0u;
                 g_regs[REG_CMD] = 0x81u;
-                manager_state = MGR_PUBLISH;
+                pio_sample_phase = PIO_SAMPLE_RESET;
+                pio_sample_started = false;
+                manager_state = MGR_PIO_SAMPLE;
                 break;
             }
             if (!ds2431_write_start(&eeprom, roms[i],
@@ -1351,7 +1428,9 @@ void manager_poll(void)
                 eeprom_status = (uint8_t)OW_PARAM;
                 eeprom_write_ok = 0u;
                 g_regs[REG_CMD] = 0x81u;
-                manager_state = MGR_PUBLISH;
+                pio_sample_phase = PIO_SAMPLE_RESET;
+                pio_sample_started = false;
+                manager_state = MGR_PIO_SAMPLE;
                 break;
             }
             eeprom_write_started = 1u;
@@ -1365,7 +1444,205 @@ void manager_poll(void)
         eeprom_write_ok = (st == OW_OK) ? 1u : 0u;
         g_regs[REG_CMD] = (st == OW_OK) ? 0x80u : 0x81u;
         eeprom_write_started = 0u;
-        manager_state = MGR_PUBLISH;
+        pio_sample_phase = PIO_SAMPLE_RESET;
+        pio_sample_started = false;
+        manager_state = MGR_PIO_SAMPLE;
+        break;
+    }
+
+    case MGR_PIO_SAMPLE: {
+        bool presence = false;
+        uint32_t i;
+
+        if (!pio_sample_started) {
+            bool found = false;
+
+            for (i = 0u; (i < device_count) && (i < DEV_MAX); i++) {
+                if (roms[i][0] == 0x3Au) {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                pio_status = 0xFFu;
+                pio_store_sample();
+                manager_state = MGR_PUBLISH;
+                break;
+            }
+            if (ow_hal_busy()) {
+                return;
+            }
+            pio_sample_started = true;
+            pio_sample_phase = PIO_SAMPLE_RESET;
+        }
+
+        switch (pio_sample_phase) {
+        case PIO_SAMPLE_RESET:
+            if (ow_hal_busy()) {
+                return;
+            }
+            ow_hal_strong_pullup(false);
+            ow_reset_start();
+            pio_sample_phase = PIO_SAMPLE_RESET_WAIT;
+            return;
+
+        case PIO_SAMPLE_RESET_WAIT:
+            st = ow_reset_poll(&presence);
+            if (st == OW_BUSY) {
+                return;
+            }
+            if ((st != OW_OK) || !presence) {
+                pio_status = (st != OW_OK) ? (uint8_t)st
+                                           : (uint8_t)OW_NO_PRESENCE;
+                pio_store_sample();
+                pio_sample_started = false;
+                manager_state = MGR_PUBLISH;
+                break;
+            }
+            {
+                static const uint8_t cmd[2] = { 0xCCu, 0xF5u };
+
+                if (!ow_write_start(cmd, 2u)) {
+                    pio_status = (uint8_t)OW_PARAM;
+                    pio_store_sample();
+                    pio_sample_started = false;
+                    manager_state = MGR_PUBLISH;
+                    break;
+                }
+            }
+            pio_sample_phase = PIO_SAMPLE_WRITE_WAIT;
+            return;
+
+        case PIO_SAMPLE_WRITE_WAIT:
+            st = ow_write_poll();
+            if (st == OW_BUSY) {
+                return;
+            }
+            if (st != OW_OK) {
+                pio_status = (uint8_t)st;
+                pio_store_sample();
+                pio_sample_started = false;
+                manager_state = MGR_PUBLISH;
+                break;
+            }
+            if (!ow_read_start(1u)) {
+                pio_status = (uint8_t)OW_PARAM;
+                pio_store_sample();
+                pio_sample_started = false;
+                manager_state = MGR_PUBLISH;
+                break;
+            }
+            pio_sample_phase = PIO_SAMPLE_READ;
+            return;
+
+        case PIO_SAMPLE_READ:
+            st = ow_read_poll(&pio_state);
+            if (st == OW_BUSY) {
+                return;
+            }
+            pio_status = (st == OW_OK) ? 0u : (uint8_t)st;
+            pio_store_sample();
+            pio_sample_started = false;
+            manager_state = MGR_PUBLISH;
+            break;
+
+        default:
+            pio_status = 0xFFu;
+            pio_store_sample();
+            pio_sample_started = false;
+            manager_state = MGR_PUBLISH;
+            break;
+        }
+        break;
+    }
+
+    case MGR_PIO: {
+        uint8_t cmd[4];
+        uint16_t n;
+        bool presence = false;
+
+        switch (pio_phase) {
+        case PIO_RESET_ARM:
+            if (ow_hal_busy()) {
+                return;
+            }
+            g_regs[REG_CMD] = 0x40u;
+            ow_hal_strong_pullup(false);
+            ow_reset_start();
+            pio_phase = PIO_RESET_WAIT;
+            return;
+
+        case PIO_RESET_WAIT:
+            st = ow_reset_poll(&presence);
+            if (st == OW_BUSY) {
+                return;
+            }
+            if ((st != OW_OK) || !presence) {
+                g_regs[REG_CMD] = 0x81u;
+                goto pio_finish;
+            }
+            cmd[0] = 0xCCu;                /* single DS2413: Skip ROM */
+            if (pio_mode == CMD_PIO_READ) {
+                cmd[1] = 0xF5u;
+                n = 2u;
+            } else {
+                uint8_t d = (uint8_t)((pio_write_value & 0x03u) | 0xFCu);
+                cmd[1] = 0x5Au;
+                cmd[2] = d;
+                cmd[3] = (uint8_t)~d;
+                n = 4u;
+            }
+            if (!ow_write_start(cmd, n)) {
+                g_regs[REG_CMD] = 0x81u;
+                goto pio_finish;
+            }
+            pio_phase = PIO_WRITE_WAIT;
+            return;
+
+        case PIO_WRITE_WAIT:
+            st = ow_write_poll();
+            if (st == OW_BUSY) {
+                return;
+            }
+            if (st != OW_OK) {
+                g_regs[REG_CMD] = 0x81u;
+                goto pio_finish;
+            }
+            if (!ow_read_start(1u)) {
+                g_regs[REG_CMD] = 0x81u;
+                goto pio_finish;
+            }
+            pio_phase = PIO_READ_WAIT;
+            return;
+
+        case PIO_READ_WAIT:
+            st = ow_read_poll(&pio_value);
+            if (st == OW_BUSY) {
+                return;
+            }
+            if (st != OW_OK) {
+                g_regs[REG_CMD] = 0x81u;
+                goto pio_finish;
+            }
+            raw_mb[REG_RAW_RX - REG_RAW_BASE] = pio_value;
+            if ((pio_mode == CMD_PIO_WRITE) && (pio_value != 0xAAu)) {
+                g_regs[REG_CMD] = 0x81u;
+            } else {
+                g_regs[REG_CMD] = 0x80u;
+            }
+            goto pio_finish;
+
+        default:
+            g_regs[REG_CMD] = 0x81u;
+            goto pio_finish;
+        }
+
+pio_finish:
+        pio_started = 0u;
+        pio_phase = PIO_DONE;
+        manager_state = MGR_WAIT;
+        map_live[REG_FLAGS] &= (uint8_t)~FLAG_BUSY;
+        ow_delay_start(200000u);
         break;
     }
 
@@ -1417,6 +1694,10 @@ static void manager_stall_recover(void)
     eeprom_started = 0u;
     eeprom_write_started = 0u;
     eeprom_write_ok = 0u;
+    pio_started = 0u;
+    pio_phase = PIO_DONE;
+    pio_sample_phase = PIO_SAMPLE_DONE;
+    pio_sample_started = false;
     rescan_auto = 1u;
     roms_dirty = 1u;
     g_cmd = 0u;
@@ -1465,7 +1746,10 @@ static uint32_t manager_progress_token(void)
                   ((uint32_t)read_dev << 24) ^
                   ((uint32_t)read_sensor << 28) ^
                   ((uint32_t)eeprom_write_started << 20) ^
-                  ((uint32_t)eeprom_write_block << 24));
+                  ((uint32_t)eeprom_write_block << 24) ^
+                  ((uint32_t)pio_phase << 8) ^
+                  ((uint32_t)pio_started << 16) ^
+                  ((uint32_t)pio_sample_phase << 24));
     token = mix32(token ^ (raw_active ? 1u : 0u) ^
                   ((uint32_t)raw_phase << 8) ^
                   ((uint32_t)raw_start_req << 16));
@@ -1520,10 +1804,16 @@ bool manager_watchdog_poll(uint32_t now_ms)
         return false;
     }
     if (manager_state == MGR_WAIT) {
-        wd_progress_ms = now_ms;
-        return false;
-    }
-    if ((uint32_t)(now_ms - wd_progress_ms) < MGR_STALL_MS) {
+        if (!ow_hal_busy()) {
+            wd_progress_ms = now_ms;
+            return false;
+        }
+        /* The idle delay is only 200 ms; a 1-Wire pass still "active" after
+         * this long is wedged and would hold MGR_WAIT forever. */
+        if ((uint32_t)(now_ms - wd_progress_ms) < MGR_WAIT_STALL_MS) {
+            return false;
+        }
+    } else if ((uint32_t)(now_ms - wd_progress_ms) < MGR_STALL_MS) {
         return false;
     }
 

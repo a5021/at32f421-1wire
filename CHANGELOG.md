@@ -18,8 +18,16 @@
   runs the firmware DS2431 write/verify/copy state machine; `REG_CMD` reports
   `0x40` running / `0x80` success / `0x81` failure and `FLAG_EEPROM_WRITE`
   marks the last success.
+- Periodic DS2413 PIO sampling each manager cycle, mirrored into the last
+  three raw-mailbox RX bytes (`status`, `raw`, `0xA5`) so a host can read the
+  latest PIO byte without starting a 1-Wire transaction.
 - `tests/test_raw.c`: raw mailbox reset, byte/block read, search, strong
   pull-up and no-reset continuation.
+
+### Fixed
+- The manager watchdog now also recovers a wedged 1-Wire pass while the
+  manager sits in `MGR_WAIT`; previously an active pass that never produced
+  its update event held the idle wait forever and the watchdog skipped it.
 
 ### Tests
 - Driver and manager tests now reach every phase's `OW_BUSY` deferral, the

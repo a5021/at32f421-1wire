@@ -146,6 +146,8 @@ extern "C" {
 #define CMD_SYSTEM_RESET        6u      /* software reset, used by host drivers */
 #define CMD_CLEAR_LOG           8u
 #define CMD_EEPROM_WRITE        9u      /* stage 8 data + block in raw TX */
+#define CMD_PIO_READ            10u     /* DS2413 PIO read; result in raw RX */
+#define CMD_PIO_WRITE           11u     /* DS2413 PIO write; value in raw TX */
 
 #define EVENT_POWER_ON          1u
 #define EVENT_WDT_RESET         2u
@@ -176,7 +178,9 @@ enum {
     MGR_WAIT,
     MGR_POWER,
     MGR_RAW,
-    MGR_EEPROM_WRITE
+    MGR_EEPROM_WRITE,
+    MGR_PIO,
+    MGR_PIO_SAMPLE
 };
 
 /* Shared register file, defined here but also visible to the I2C bridge

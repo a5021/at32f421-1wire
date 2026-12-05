@@ -115,6 +115,12 @@ master) without adding a firmware command per device family.  Writing
 | `0x47..0x5F` | `REG_RAW_TX` | RW | 25 transmit bytes |
 | `0x60..0x7F` | `REG_RAW_RX` | RO | 32 receive bytes |
 
+When the manager is idle between cycles the last three RX bytes are also used
+for the periodic DS2413 PIO sample: `0x7D` = sample status (`0x00` OK,
+`0xFF` no DS2413), `0x7E` = raw PIO byte, `0x7F` = `0xA5` marker.  Short raw
+transactions never reach them; a 32-byte generic read may overwrite the
+window until the next cycle refreshes it.
+
 The raw state machine reuses the existing reset/write/read/search primitives
 and runs even while the manager is paused.  `START|SEARCH` performs a full ROM
 search and republishes the map.  `START|STRONG` enables the strong pull-up
