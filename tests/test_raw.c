@@ -199,6 +199,34 @@ static void test_raw_strong_pullup(void)
     TF_CHECK_EQ(5000, mock_last_wait_us());
 }
 
+static void test_eeprom_write_command(void)
+{
+	static const uint8_t data[8] = {
+		0xA5u, 0x5Au, 0x11u, 0x22u, 0x33u, 0x44u, 0x55u, 0x66u
+	};
+
+	mock_reset();
+	(void)mock_add(MOCK_DS18B20, ds18_rom);
+	(void)mock_add(MOCK_DS2431, eep_rom);
+	manager_init();
+	mock_set_busy_ticks(0);
+	TF_CHECK(wait_clean_cycle());
+
+	for (uint32_t i = 0u; i < 8u; i++)
+		manager_raw_write((uint8_t)(REG_RAW_TX + i), data[i]);
+	manager_raw_write(REG_RAW_TX + 8u, 0u);   /* block 0 */
+	manager_command(CMD_EEPROM_WRITE);
+
+	for (int guard = 0; guard < 50000; guard++) {
+		manager_poll();
+		if (manager_map()[REG_FLAGS] & FLAG_EEPROM_WRITE)
+			break;
+	}
+	TF_CHECK((manager_map()[REG_FLAGS] & FLAG_EEPROM_WRITE) != 0u);
+	TF_CHECK_EQ(OW_OK, manager_map()[REG_EEPROM_STATUS]);
+	TF_CHECK_MEM(data, mock_dev(1)->mem, 8u);
+}
+
 static void test_raw_write_then_read(void)
 {
     mock_reset();
@@ -235,4 +263,5 @@ void test_raw_run(void)
     test_raw_search();
     test_raw_strong_pullup();
     test_raw_write_then_read();
+    test_eeprom_write_command();
 }

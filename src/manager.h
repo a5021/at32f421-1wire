@@ -99,6 +99,7 @@ extern "C" {
 #define MB_CTRL_PULLUP_ONLY     0x10u
 #define MB_CTRL_SEARCH          0x20u
 #define MB_CTRL_TOUCH           0x40u
+#define MB_CTRL_RESET_AFTER     0x80u
 
 #define MB_FLAG_BUSY            0x01u
 #define MB_FLAG_DONE            0x02u
@@ -114,6 +115,7 @@ extern "C" {
 #define FLAG_EEPROM_OK          0x10u
 #define FLAG_TEMP_ERROR         0x20u
 #define FLAG_BUS_PARASITE       0x40u
+#define FLAG_EEPROM_WRITE       0x80u   /* last CMD_EEPROM_WRITE succeeded */
 
 /* REG_HEALTH sticky bits. b0..b2 come from I2C status flags, b3/b4 are
  * production-only recovery indicators, and b6/b7 latch WDT/software reset. */
@@ -143,6 +145,7 @@ extern "C" {
 
 #define CMD_SYSTEM_RESET        6u      /* software reset, used by host drivers */
 #define CMD_CLEAR_LOG           8u
+#define CMD_EEPROM_WRITE        9u      /* stage 8 data + block in raw TX */
 
 #define EVENT_POWER_ON          1u
 #define EVENT_WDT_RESET         2u
@@ -172,7 +175,8 @@ enum {
     MGR_PUBLISH,
     MGR_WAIT,
     MGR_POWER,
-    MGR_RAW
+    MGR_RAW,
+    MGR_EEPROM_WRITE
 };
 
 /* Shared register file, defined here but also visible to the I2C bridge

@@ -38,6 +38,10 @@ static uint8_t  temp_status[DEV_MAX];
 static uint8_t  sp_sel[9];
 static uint8_t  eeprom_data[8];
 static uint8_t  eeprom_status;
+static uint8_t  eeprom_write_data[8];
+static uint8_t  eeprom_write_block;
+static uint32_t eeprom_write_started;
+static uint8_t  eeprom_write_ok;
 
 static uint32_t manager_state;
 static uint8_t  pause_requested;
@@ -116,6 +120,8 @@ enum {
     RAW_PUBLISH,
     RAW_TOUCH,
     RAW_TOUCH_PULLUP,
+    RAW_POST_RESET_ARM,
+    RAW_POST_RESET_WAIT,
     RAW_DONE
 };
 
@@ -167,6 +173,16 @@ void manager_command(uint8_t cmd)
         event_log_clear();
         wd_reset_count = 0u;
         wd_last_reset_ms = 0u;
+        return;
+    }
+    if (cmd == CMD_EEPROM_WRITE) {
+        for (uint32_t i = 0u; i < 8u; i++) {
+            eeprom_write_data[i] = raw_mb[REG_RAW_TX - REG_RAW_BASE + i];
+        }
+        eeprom_write_block = raw_mb[REG_RAW_TX - REG_RAW_BASE + 8u];
+        eeprom_write_ok = 0u;
+        g_regs[REG_CMD] = 0x40u;    /* running */
+        g_cmd = cmd;
         return;
     }
     g_cmd = cmd;
@@ -295,6 +311,10 @@ void manager_init(void)
     map_a[REG_VERSION] = BRIDGE_MAP_VERSION;
     ds18b20_init(&sensor, true);
     ds2431_init(&eeprom);
+    memset(eeprom_write_data, 0, sizeof(eeprom_write_data));
+    eeprom_write_block = 0u;
+    eeprom_write_started = 0u;
+    eeprom_write_ok = 0u;
     clear_results();
 
     memset(raw_mb, 0, sizeof(raw_mb));
@@ -419,6 +439,9 @@ static void publish_fill(uint8_t *dst)
     }
     if (bus_parasite) {
         flags |= FLAG_BUS_PARASITE;
+    }
+    if (eeprom_write_ok != 0u) {
+        flags |= FLAG_EEPROM_WRITE;
     }
 
     cycle_next = (uint16_t)(cycle + 1u);
@@ -885,6 +908,8 @@ static void raw_poll(void)
                            ? ((uint32_t)raw_pullup_ms * 1000u) : 1u);
             raw_delay_started = true;
             raw_phase = RAW_PULLUP_WAIT;
+        } else if ((raw_ctrl & MB_CTRL_RESET_AFTER) != 0u) {
+            raw_phase = RAW_POST_RESET_ARM;
         } else {
             raw_finish(OW_OK, raw_presence);
         }
@@ -901,6 +926,8 @@ static void raw_poll(void)
         }
         if ((raw_ctrl & MB_CTRL_STRONG) != 0u) {
             raw_phase = RAW_PULLUP_WAIT;
+        } else if ((raw_ctrl & MB_CTRL_RESET_AFTER) != 0u) {
+            raw_phase = RAW_POST_RESET_ARM;
         } else {
             raw_finish(OW_OK, raw_presence);
         }
@@ -930,7 +957,11 @@ static void raw_poll(void)
         }
         raw_mb[REG_RAW_FLAGS - REG_RAW_BASE] &= (uint8_t)~MB_FLAG_STRONG;
         raw_delay_started = false;
-        raw_finish(OW_OK, raw_presence);
+        if ((raw_ctrl & MB_CTRL_RESET_AFTER) != 0u) {
+            raw_phase = RAW_POST_RESET_ARM;
+        } else {
+            raw_finish(OW_OK, raw_presence);
+        }
         return;
 
     case RAW_SEARCH:
@@ -981,6 +1012,26 @@ static void raw_poll(void)
             raw_finish(OW_OK, raw_presence);
         }
         return;
+
+    case RAW_POST_RESET_ARM:
+        if (ow_hal_busy()) {
+            return;
+        }
+        ow_hal_strong_pullup(false);
+        ow_reset_start();
+        raw_phase = RAW_POST_RESET_WAIT;
+        return;
+
+    case RAW_POST_RESET_WAIT: {
+        bool presence = false;
+
+        st = ow_reset_poll(&presence);
+        if (st == OW_BUSY) {
+            return;
+        }
+        raw_finish(st, presence);
+        return;
+    }
 
     case RAW_TOUCH:
         if (!raw_touch_started) {
@@ -1074,6 +1125,14 @@ void manager_poll(void)
         if (cmd == 3u) {
             cycle = 0;
             clear_results();
+            return;
+        }
+        if (cmd == CMD_EEPROM_WRITE) {
+            eeprom_write_started = 0u;
+            eeprom_write_ok = 0u;
+            manager_state = MGR_EEPROM_WRITE;
+            map_live[REG_FLAGS] |= FLAG_BUSY;
+            return;
         }
         return;
     }
@@ -1258,6 +1317,58 @@ void manager_poll(void)
         break;
     }
 
+    case MGR_EEPROM_WRITE: {
+        uint32_t i;
+        uint32_t found = 0;
+
+        if (eeprom_write_started == 0u) {
+            if (ow_hal_busy()) {
+                return;
+            }
+            if (eeprom_write_block >= 16u) {
+                eeprom_status = (uint8_t)OW_PARAM;
+                eeprom_write_ok = 0u;
+                g_regs[REG_CMD] = 0x81u;
+                manager_state = MGR_PUBLISH;
+                break;
+            }
+            for (i = 0u; (i < device_count) && (i < DEV_MAX); i++) {
+                if (roms[i][0] == 0x2Du) {
+                    found = 1;
+                    break;
+                }
+            }
+            if (found == 0u) {
+                eeprom_status = 0xFFu;
+                eeprom_write_ok = 0u;
+                g_regs[REG_CMD] = 0x81u;
+                manager_state = MGR_PUBLISH;
+                break;
+            }
+            if (!ds2431_write_start(&eeprom, roms[i],
+                                    (uint16_t)(eeprom_write_block * 8u),
+                                    eeprom_write_data)) {
+                eeprom_status = (uint8_t)OW_PARAM;
+                eeprom_write_ok = 0u;
+                g_regs[REG_CMD] = 0x81u;
+                manager_state = MGR_PUBLISH;
+                break;
+            }
+            eeprom_write_started = 1u;
+            return;
+        }
+        st = ds2431_write_poll(&eeprom);
+        if (st == OW_BUSY) {
+            return;
+        }
+        eeprom_status = (uint8_t)st;
+        eeprom_write_ok = (st == OW_OK) ? 1u : 0u;
+        g_regs[REG_CMD] = (st == OW_OK) ? 0x80u : 0x81u;
+        eeprom_write_started = 0u;
+        manager_state = MGR_PUBLISH;
+        break;
+    }
+
     case MGR_PUBLISH:
         /* I2C bridge must not be in the middle of a transaction. */
         if (manager_i2c_busy()) {
@@ -1304,6 +1415,8 @@ static void manager_stall_recover(void)
     read_dev = 0u;
     read_sensor = 0u;
     eeprom_started = 0u;
+    eeprom_write_started = 0u;
+    eeprom_write_ok = 0u;
     rescan_auto = 1u;
     roms_dirty = 1u;
     g_cmd = 0u;
@@ -1350,7 +1463,9 @@ static uint32_t manager_progress_token(void)
                   ((uint32_t)pub_phase << 16) ^
                   ((uint32_t)pub_pos << 20) ^
                   ((uint32_t)read_dev << 24) ^
-                  ((uint32_t)read_sensor << 28));
+                  ((uint32_t)read_sensor << 28) ^
+                  ((uint32_t)eeprom_write_started << 20) ^
+                  ((uint32_t)eeprom_write_block << 24));
     token = mix32(token ^ (raw_active ? 1u : 0u) ^
                   ((uint32_t)raw_phase << 8) ^
                   ((uint32_t)raw_start_req << 16));
