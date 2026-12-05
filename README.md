@@ -220,6 +220,14 @@ keep it. Verified on hardware: SWD at 1 MHz, flash program/verify, reset, and
 GDB attach all work. The 8 MHz HEXT crystal is present on the current board
 (the clock path selects HEXT and reports 120 MHz).
 
+## Prior art
+
+The non-blocking 1-Wire device management here follows the ideas of
+[`a5021/stm32-async-1wire`](https://github.com/a5021/stm32-async-1wire):
+a timer/DMA bit-slot engine, state-machine device drivers, and no blocking
+delays in the manager. This repository does not include or link that library;
+the AT32F421 implementation is independent.
+
 ## License
 
 Project code is MIT licensed; see `LICENSE`. Vendor CMSIS headers, startup
