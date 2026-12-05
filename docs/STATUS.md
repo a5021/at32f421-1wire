@@ -453,8 +453,9 @@ e9ba176).
 
 
 ## Local reference manuals
-The Artery AT32F421 datasheet and reference manual are kept locally in
-`docs/datasheets/` (git-ignored, not published). Consult them before changing
-chip register semantics; the RM was used to confirm that `TMR1_ISTS` is rw0c
-(RM 14.6.4.5), so the `ists = 0` in `ow_hal_done()` clears the overflow flag
-as intended.
+The Artery AT32F421 manuals are kept locally in `docs/datasheets/`
+(git-ignored, not published): `DS_AT32F421_V2.03_EN.pdf`,
+`RM_AT32F421_EN_V2.04.pdf`, `RM_AT32F421_CH_V2.05.pdf`. Consult them before
+changing chip register semantics; the English RM 14.6.4.5 (page 281) confirms
+that `TMR1_ISTS` is rw0c, so the `ists = 0` in `ow_hal_done()` clears the
+overflow flag as intended.
