@@ -97,7 +97,8 @@ static uint8_t  raw_phase;
 static uint8_t  raw_status;
 static bool     raw_presence;
 static bool     raw_did_reset;
-static bool     raw_pullup_started;
+static bool     raw_strong_on;
+static bool     raw_delay_started;
 static bool     raw_search_started;
 static bool     raw_touch_started;
 static uint32_t raw_search_next_count;
@@ -114,6 +115,7 @@ enum {
     RAW_SEARCH,
     RAW_PUBLISH,
     RAW_TOUCH,
+    RAW_TOUCH_PULLUP,
     RAW_DONE
 };
 
@@ -307,9 +309,10 @@ void manager_init(void)
     raw_status = (uint8_t)OW_OK;
     raw_presence = false;
     raw_did_reset = false;
-    raw_pullup_started = false;
     raw_search_started = false;
     raw_touch_started = false;
+    raw_strong_on = false;
+    raw_delay_started = false;
     raw_search_next_count = 0u;
     raw_search_next_ds = 0u;
 
@@ -653,6 +656,10 @@ static void raw_finish(ow_status_t st, bool presence)
 {
     uint8_t flags = MB_FLAG_DONE;
 
+    if (raw_strong_on) {
+        ow_hal_strong_pullup(false);
+        raw_strong_on = false;
+    }
     if ((raw_rx_len != 0u) && (raw_rx_len <= REG_RAW_RX_MAX)) {
         memcpy(&raw_mb[REG_RAW_RX - REG_RAW_BASE], raw_rx, raw_rx_len);
     }
@@ -671,9 +678,10 @@ static void raw_finish(ow_status_t st, bool presence)
     raw_active = 0u;
     raw_phase = RAW_IDLE;
     raw_start_req = 0u;
-    raw_pullup_started = false;
     raw_search_started = false;
     raw_touch_started = false;
+    raw_strong_on = false;
+    raw_delay_started = false;
     /* A raw transaction can leave the timer/DMA configured for the last
      * primitive.  Reinitialize the engine before the regular manager runs
      * again; otherwise the next MGR_CONVERT/MGR_READ pass can arm a timer
@@ -728,9 +736,10 @@ static bool raw_accept(void)
     raw_presence = false;
     raw_did_reset = ((raw_ctrl & (MB_CTRL_NO_RESET | MB_CTRL_PULLUP_ONLY |
                                   MB_CTRL_SEARCH | MB_CTRL_TOUCH)) == 0u);
-    raw_pullup_started = false;
     raw_search_started = false;
     raw_touch_started = false;
+    raw_strong_on = false;
+    raw_delay_started = false;
     raw_mb[REG_RAW_FLAGS - REG_RAW_BASE] = MB_FLAG_BUSY;
     raw_mb[REG_RAW_STATUS - REG_RAW_BASE] = (uint8_t)OW_BUSY;
     manager_state = MGR_RAW;
@@ -746,9 +755,11 @@ static bool raw_accept(void)
         raw_phase = RAW_RESET_ARM;
     } else if ((raw_ctrl & MB_CTRL_NO_RESET) != 0u) {
         if (raw_tx_len != 0u) {
+            ow_hal_strong_pullup(false);
             ow_tx_reset();
             raw_phase = RAW_TX_BUILD;
         } else if (raw_rx_len != 0u) {
+            ow_hal_strong_pullup(false);
             if (!ow_read_start(raw_rx_len)) {
                 raw_phase = RAW_DONE;
                 raw_status = (uint8_t)OW_BUS_ERROR;
@@ -779,6 +790,9 @@ static void raw_poll(void)
         if (ow_hal_busy()) {
             return;
         }
+        /* A previous strong pull-up leaves PA10 push-pull; the reset and the
+         * following read slots need the open-drain pad. */
+        ow_hal_strong_pullup(false);
         ow_reset_start();
         raw_phase = RAW_RESET_WAIT;
         return;
@@ -806,6 +820,16 @@ static void raw_poll(void)
                 raw_finish(OW_OK, presence);
             }
             return;
+        }
+        if (((raw_ctrl & MB_CTRL_STRONG) != 0u) &&
+            ((raw_ctrl & (MB_CTRL_RESET_ONLY | MB_CTRL_PULLUP_ONLY |
+                          MB_CTRL_TOUCH)) == 0u) &&
+            (raw_rx_len == 0u) && (raw_tx_len != 0u)) {
+            /* Parasite-powered DS18B20s need the strong pull-up during the
+             * Convert T command, not only during the conversion. */
+            ow_hal_strong_pullup(true);
+            raw_strong_on = true;
+            raw_mb[REG_RAW_FLAGS - REG_RAW_BASE] |= MB_FLAG_STRONG;
         }
         if (raw_tx_len != 0u) {
             ow_tx_reset();
@@ -848,12 +872,18 @@ static void raw_poll(void)
             return;
         }
         if (raw_rx_len != 0u) {
+            if (!raw_strong_on) {
+                ow_hal_strong_pullup(false);
+            }
             if (!ow_read_start(raw_rx_len)) {
                 raw_finish(OW_BUS_ERROR, raw_presence);
             } else {
                 raw_phase = RAW_RX_WAIT;
             }
         } else if ((raw_ctrl & MB_CTRL_STRONG) != 0u) {
+            ow_delay_start((raw_pullup_ms != 0u)
+                           ? ((uint32_t)raw_pullup_ms * 1000u) : 1u);
+            raw_delay_started = true;
             raw_phase = RAW_PULLUP_WAIT;
         } else {
             raw_finish(OW_OK, raw_presence);
@@ -877,23 +907,29 @@ static void raw_poll(void)
         return;
 
     case RAW_PULLUP_WAIT:
-        if (!raw_pullup_started) {
+        if (!raw_delay_started) {
             if (ow_hal_busy()) {
                 return;
             }
-            ow_hal_strong_pullup(true);
-            raw_mb[REG_RAW_FLAGS - REG_RAW_BASE] |= MB_FLAG_STRONG;
-            raw_pullup_started = true;
-            ow_delay_start((raw_pullup_ms != 0u) ? ((uint32_t)raw_pullup_ms * 1000u)
-                                                 : 1u);
+            if (!raw_strong_on) {
+                ow_hal_strong_pullup(true);
+                raw_strong_on = true;
+                raw_mb[REG_RAW_FLAGS - REG_RAW_BASE] |= MB_FLAG_STRONG;
+            }
+            ow_delay_start((raw_pullup_ms != 0u)
+                           ? ((uint32_t)raw_pullup_ms * 1000u) : 1u);
+            raw_delay_started = true;
             return;
         }
         if (!ow_delay_poll()) {
             return;
         }
-        ow_hal_strong_pullup(false);
+        if (raw_strong_on) {
+            ow_hal_strong_pullup(false);
+            raw_strong_on = false;
+        }
         raw_mb[REG_RAW_FLAGS - REG_RAW_BASE] &= (uint8_t)~MB_FLAG_STRONG;
-        raw_pullup_started = false;
+        raw_delay_started = false;
         raw_finish(OW_OK, raw_presence);
         return;
 
@@ -928,6 +964,8 @@ static void raw_poll(void)
             roms_dirty = 1u;
             raw_search_started = false;
     raw_touch_started = false;
+    raw_strong_on = false;
+    raw_delay_started = false;
             raw_phase = RAW_PUBLISH;
             return;
         }
@@ -956,10 +994,30 @@ static void raw_poll(void)
         if (!ow_hal_done()) {
             return;
         }
-        raw_rx[0] = (uint8_t)((ow_hal_captured(1u) >= 1u) &&
-                              (ow_hal_touch_value() <= OW_T_SAMPLE_MAX)
+        raw_rx[0] = (uint8_t)((ow_hal_touch_value() <= OW_T_SAMPLE_MAX)
                               ? 1u : 0u);
         raw_rx_len = 1u;
+        /* The Read Power Supply bit is followed by a short strong pulse:
+         * parasite-powered devices charge the bus and the pad is forced
+         * high, so the next reset/read does not start on a low line. */
+        ow_hal_strong_pullup(true);
+        raw_strong_on = true;
+        raw_mb[REG_RAW_FLAGS - REG_RAW_BASE] |= MB_FLAG_STRONG;
+        ow_delay_start(1000u);
+        raw_delay_started = true;
+        raw_phase = RAW_TOUCH_PULLUP;
+        return;
+
+    case RAW_TOUCH_PULLUP:
+        if (!ow_delay_poll()) {
+            return;
+        }
+        if (raw_strong_on) {
+            ow_hal_strong_pullup(false);
+            raw_strong_on = false;
+        }
+        raw_mb[REG_RAW_FLAGS - REG_RAW_BASE] &= (uint8_t)~MB_FLAG_STRONG;
+        raw_delay_started = false;
         raw_finish(OW_OK, raw_presence);
         return;
 
@@ -1258,9 +1316,10 @@ static void manager_stall_recover(void)
         raw_active = 0u;
         raw_phase = RAW_IDLE;
         raw_start_req = 0u;
-        raw_pullup_started = false;
         raw_search_started = false;
     raw_touch_started = false;
+    raw_strong_on = false;
+    raw_delay_started = false;
     }
     last_error = OW_TIMEOUT;
     err_count++;

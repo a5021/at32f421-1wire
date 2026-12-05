@@ -260,8 +260,15 @@ static volatile uint8_t touch_cap;
 
 void ow_hal_touch(uint8_t bit)
 {
-    capture_arm(&touch_cap, 1u, (bit != 0u) ? OW_T_LOW1 : OW_T_LOW0,
-                OW_T_SLOT, 0u, DMA_W_BYTE);
+    if (bit != 0u) {
+        touch_cap = 0xFFu;      /* released-high default if no capture lands */
+        capture_arm(&touch_cap, 1u, OW_T_LOW1, OW_T_SLOT, 0u, DMA_W_BYTE);
+    } else {
+        static const uint8_t pulse = OW_T_LOW0;
+
+        ow_hal_feed(&pulse, 1u);
+        touch_cap = 0xFFu;      /* released high: a write-0 slot reads 1 */
+    }
 }
 
 uint8_t ow_hal_touch_value(void)
