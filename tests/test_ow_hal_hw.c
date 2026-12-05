@@ -163,9 +163,13 @@ static void test_done_and_cancel(void)
     TF_CHECK_EQ(0, test_tmr1.c3dt);
     TF_CHECK((test_tmr1.cctrl & C3EN) != 0);
     ow_hal_strong_pullup(false);
-    TF_CHECK(test_gpioa.omode & OW_PIN_MASK);
+    TF_CHECK(!(test_gpioa.omode & OW_PIN_MASK));   /* release is deferred */
     TF_CHECK((test_tmr1.cctrl & C3EN) != 0);
     TF_CHECK(ow_hal_busy());
+    test_tmr1.ists = 1u;
+    TF_CHECK(ow_hal_done());
+    TF_CHECK(test_gpioa.omode & OW_PIN_MASK);
+    TF_CHECK_EQ(0, test_tmr1.cctrl & C3EN);
 
     reset_hw();
     ow_hal_feed((const uint8_t[]){ 5u, 0u }, 1u);
@@ -323,9 +327,12 @@ static void test_pullup_and_snapshot(void)
 
     ow_hal_read_pair(pair);
     ow_hal_strong_pullup(false);
-    TF_CHECK(test_gpioa.omode & OW_PIN_MASK);
+    TF_CHECK(!(test_gpioa.omode & OW_PIN_MASK));   /* release is deferred */
     TF_CHECK_EQ(C3EN | C4EN, test_tmr1.cctrl);
     TF_CHECK(ow_hal_busy());
+    test_tmr1.ists = 1u;
+    TF_CHECK(ow_hal_done());
+    TF_CHECK(test_gpioa.omode & OW_PIN_MASK);
 
     test_tmr1.ists = 0x12u;
     test_tmr1.ctrl1 = 0x34u;

@@ -10,6 +10,7 @@
 #define DMA_W_HALFWORD          1u
 
 static volatile bool ow_active;
+static bool pullup_release_pending;
 static uint8_t ow_reprog;
 static void dma_stop(dma_channel_type *ch)
 {
@@ -85,6 +86,7 @@ void ow_hal_init(void)
     GPIOA->cfgr = (GPIOA->cfgr & ~(3u << OW_PIN_SHIFT)) | (2u << OW_PIN_SHIFT);
 
     ow_active = false;
+    pullup_release_pending = false;
 }
 
 void ow_hal_cancel(void)
@@ -119,6 +121,11 @@ uint8_t ow_hal_reprog_count(void)
     return ow_reprog;
 }
 
+void ow_hal_reprog_reset(void)
+{
+    ow_reprog = 0u;
+}
+
 bool ow_hal_done(void)
 {
     if (!ow_active) {
@@ -132,6 +139,10 @@ bool ow_hal_done(void)
      * update event, and the CH3 compare value preloaded for that same event
      * left the line released HIGH.  Nothing to stop or release here. */
     ow_active = false;
+    if (pullup_release_pending) {
+        pullup_release_pending = false;
+        ow_hal_strong_pullup(false);
+    }
     return true;
 }
 
@@ -309,13 +320,16 @@ void ow_hal_strong_pullup(bool on)
         TMR1->cctrl |= (1u << 8);
         GPIOA->omode &= ~OW_PIN_MASK;           /* push-pull */
     } else {
-        GPIOA->omode |= OW_PIN_MASK;            /* open-drain */
-        if (!ow_active) {
-            /* A pass in flight must not be killed here: no further update
-             * event would arrive, ow_hal_done() would stay false and the
-             * manager would wait on it forever. */
-            TMR1->cctrl &= ~(1u << 8);          /* C3EN off */
-            TMR1->ctrl1_bit.tmren = 0u;         /* stop the timer */
+        /* A pass in flight must not be killed here: no further update event
+         * would arrive, ow_hal_done() would stay false and the manager would
+         * wait on it forever.  Defer the whole release so the pad does not
+         * switch to open-drain mid-pass either. */
+        if (ow_active) {
+            pullup_release_pending = true;
+            return;
         }
+        GPIOA->omode |= OW_PIN_MASK;            /* open-drain */
+        TMR1->cctrl &= ~(1u << 8);              /* C3EN off */
+        TMR1->ctrl1_bit.tmren = 0u;             /* stop the timer */
     }
 }

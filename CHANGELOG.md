@@ -56,8 +56,16 @@
 - **Fixed:** those diagnostics were first placed at `0x71..0x77`, inside the
   9-byte scratchpad block at `0x70..0x78`; scratchpad reads then returned
   diagnostic bytes and T27/T28/T29/T55 failed. Moved to `0x5C..0x5F`. Verified:
-  `run quick` 50/50, `run full` 58/58, `stress 20000` 400 kHz and 100 kHz both
-  20000 good / 0 retries.
+  `run quick` 50/50, `run full` 58/58, `stress 20000` 400 kHz 20000 good /
+  2 retries and 100 kHz 20000 good / 0 retries.
+- **Hardening:** a strong-pull-up release during an active 1-Wire pass is now
+  deferred to `ow_hal_done()` instead of switching the pad to open-drain
+  mid-pass; `i2c_abort_frame()` clears `forced_pullup` and pending fault bytes;
+  the manager progress token includes `ow_active`; `CMD_CLEAR_COUNTERS` resets
+  `ow_reprog`.
+- The map-CRC skip ranges moved to `src/map_crc_skip.h`, shared by the firmware
+  and the RP2040 tester, so the two copies cannot drift; the host test keeps an
+  independent implementation as an oracle.
 
 ### Changed
 - **Build:** firmware targets compile at `-O3` with LTO applied at link time in

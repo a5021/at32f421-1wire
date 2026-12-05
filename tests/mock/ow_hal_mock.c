@@ -616,6 +616,10 @@ uint8_t ow_hal_reprog_count(void)
     return 0u;
 }
 
+void ow_hal_reprog_reset(void)
+{
+}
+
 bool ow_hal_done(void)
 {
     if (!g_active) {

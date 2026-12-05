@@ -6,6 +6,7 @@
 
 #include "crc8.h"
 #include "crc16.h"
+#include "map_crc_skip.h"
 #include "regmap.h"
 
 uint16_t map_crc16(const uint8_t *map)
@@ -13,16 +14,7 @@ uint16_t map_crc16(const uint8_t *map)
     uint16_t crc = 0xFFFFu;
 
     for (int i = 0; i < 256; i++) {
-        if ((i == (int)REG_FLAGS) || (i == (int)REG_SEQ) ||
-            ((i >= (int)REG_FRAMES) && (i <= (int)REG_SPEED)) ||
-            ((i >= (int)REG_CMD) && (i <= (int)REG_DIAG_REASON)) ||
-            ((i >= (int)REG_DIAG_GATE) && (i <= (int)REG_DIAG_GATE_POS)) ||
-            ((i >= (int)REG_DIAG_START) && (i <= (int)REG_DIAG_BUS)) ||
-            ((i >= (int)REG_DIAG_EARLY_NACK) && (i <= (int)REG_DIAG_EARLY_NACK_POS)) ||
-            ((i >= (int)REG_DIAG_ABORT) && (i <= (int)REG_DIAG_NACK_POS)) ||
-            ((i >= (int)REG_DIAG_OW_STATE) && (i <= (int)REG_DIAG_MGR)) ||
-            ((i >= (int)REG_RTC_UNIX) && (i <= (int)REG_LOG_DATA + 2)) ||
-            ((i >= (int)REG_MAX_STEP) && (i <= (int)REG_EEP_POLL))) {
+        if (map_crc_skip((uint32_t)i)) {
             continue;
         }
         crc ^= (uint16_t)((uint16_t)map[i] << 8);

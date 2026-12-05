@@ -294,6 +294,7 @@ static void health_clear(void)
     diag_hw_abort_pos = 0u;
     diag_nack_pos = 0u;
     diag_fault_armed = 0u;
+    ow_hal_reprog_reset();
     diag_start_latched = 0u;
     diag_bus_latched = 0u;
 }
@@ -496,6 +497,13 @@ static void i2c_abort_frame(void)
     speed_apply_pending = false;
     i2c_select_latch_abort(&selected_latch);
     aux_regs_abort();
+    fault_pending = 0u;
+    fault_next = 0u;
+    fault_drop_frame = 0u;
+    if (forced_pullup != 0u) {
+        forced_pullup = 0u;
+        ow_hal_strong_pullup(false);
+    }
     fault_unlocked = false;
     diag_start_latched = 0u;
     diag_bus_latched = 0u;

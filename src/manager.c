@@ -9,6 +9,7 @@
 #endif
 
 #include "manager.h"
+#include "map_crc_skip.h"
 #include "aux_regs.h"
 #include "event_log.h"
 #include "onewire.h"
@@ -268,16 +269,7 @@ static uint8_t  crc_skip_tab[256];
 
 static bool crc_skip(uint32_t i)
 {
-    return (i == REG_FLAGS) || (i == REG_SEQ) ||
-           ((i >= REG_FRAMES) && (i <= REG_SPEED)) ||
-           ((i >= REG_CMD) && (i <= REG_DIAG_REASON)) ||
-           ((i >= REG_DIAG_GATE) && (i <= REG_DIAG_GATE_POS)) ||
-           ((i >= REG_DIAG_START) && (i <= REG_DIAG_BUS)) ||
-           ((i >= REG_DIAG_EARLY_NACK) && (i <= REG_DIAG_EARLY_NACK_POS)) ||
-           ((i >= REG_DIAG_ABORT) && (i <= REG_DIAG_NACK_POS)) ||
-           ((i >= REG_DIAG_OW_STATE) && (i <= REG_DIAG_MGR)) ||
-           ((i >= REG_RTC_UNIX) && (i <= REG_LOG_DATA + 2u)) ||
-           ((i >= REG_MAX_STEP) && (i <= REG_EEP_POLL));
+    return map_crc_skip(i);
 }
 
 /* One 64-byte quarter of the 256-byte map, copied in words.  The whole map is
@@ -845,7 +837,8 @@ static uint32_t manager_progress_token(void)
                   ((uint32_t)read_dev << 24) ^
                   ((uint32_t)read_sensor << 28));
     return mix32(token ^ power_started ^ (convert_started << 1) ^
-                 (read_started << 2) ^ (eeprom_started << 3));
+                 (read_started << 2) ^ (eeprom_started << 3) ^
+                 (ow_hal_busy() ? 1u : 0u));
 }
 
 void manager_force_stall(void)

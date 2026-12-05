@@ -40,6 +40,7 @@ void     ow_hal_debug_snapshot(ow_hal_debug_t *out);
 /* Non-zero while a hardware pass is running (software flag). */
 bool     ow_hal_busy(void);
 uint8_t  ow_hal_reprog_count(void);
+void     ow_hal_reprog_reset(void);
 /* Test-and-clear the completion flag.  Returns true when no pass is pending
  * or the active pass just finished. */
 bool     ow_hal_done(void);

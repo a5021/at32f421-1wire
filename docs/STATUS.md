@@ -340,7 +340,19 @@ in-flight pass overlap issue.
   9-byte scratchpad published at `REG_SCRATCH` `0x70..0x78`, so scratchpad reads
   returned diagnostic bytes and T27/T28/T29/T55 failed. Moved them to
   `0x5C..0x5F`; `run quick` 50/50, `run full` 58/58, `stress 20000` 400 kHz
-  20000 good / 0 retries, 100 kHz 20000 good / 0 retries.
+  20000 good / 2 retries, 100 kHz 20000 good / 0 retries.
+- `ow_hal` now defers a strong-pull-up release while a pass is active and applies
+  it from `ow_hal_done()`, so STOP/abort can no longer switch the pad to
+  open-drain mid-pass. `i2c_abort_frame()` also clears `forced_pullup` and the
+  pending fault bytes. The manager progress token includes `ow_active`.
+- The map CRC skip ranges live in `src/map_crc_skip.h`; firmware and the RP2040
+  tester share it, while `tests/test_manager.c` keeps an independent copy as the
+  oracle. This removes the tester/firmware drift that produced a phantom map CRC
+  failure.
+- `CMD_CLEAR_COUNTERS` also resets the `ow_reprog` counter.
+- Fault injection through `REG_FAULT` is a service interface (unlock key, 10 ms
+  window), not for a production Linux host; `FAULT_MGR_STALL` and
+  `FAULT_SYSTEM_RESET` stay available because `rtctest` and `repro` need them.
 
 ## Next
 
