@@ -13,6 +13,11 @@
 - Raw `START|STRONG` enables the strong pull-up before the write so
   parasite-powered DS18B20s latch Convert T; `START|TOUCH` performs a single
   write/read slot with a short strong recovery pulse for `w1_touch_bit()`.
+- `MB_CTRL_RESET_AFTER` aborts a DS2431 scratchpad readback and releases the
+  bus.  `CMD=9` stages 8 data bytes + a block number in the raw TX buffer and
+  runs the firmware DS2431 write/verify/copy state machine; `REG_CMD` reports
+  `0x40` running / `0x80` success / `0x81` failure and `FLAG_EEPROM_WRITE`
+  marks the last success.
 - `tests/test_raw.c`: raw mailbox reset, byte/block read, search, strong
   pull-up and no-reset continuation.
 
