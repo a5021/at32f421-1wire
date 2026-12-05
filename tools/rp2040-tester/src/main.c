@@ -1332,8 +1332,10 @@ static void handle_line(char *line)
     }
     if (strcmp(cmd, "run") == 0) {
         if (strcmp(arg, "quick") == 0) {
+            g_soak_seconds = 60u;
             run_all(false);
         } else if (strcmp(arg, "full") == 0) {
+            g_soak_seconds = 60u;
             run_all(true);
         } else if (strncmp(arg, "soak ", 5) == 0) {
             uint32_t seconds = (uint32_t)strtoul(&arg[5], NULL, 10);

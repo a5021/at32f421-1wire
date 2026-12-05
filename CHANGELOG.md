@@ -38,8 +38,10 @@
   output, prompt timeout, sweep completion and a closed port are exercised
   without serial hardware. A `bench-tests` job runs the same script on
   `windows-latest`.
-- The final 93 ohm 20-minute soak with the fixed harness: 184142 good, 545 torn,
-  7 retries (0.038/1000), 0 invalid/errors, max 6352 us; full suite 58/58.
+- The final-build 93 ohm 20-minute soak with the fixed harness: 185021 good,
+  631 torn, 12 retries (0.065/1000), 0 invalid/errors, max 6349 us; full suite
+  58/58. `run full` now resets the soak window to 60 s instead of inheriting the
+  last `run soak N` value.
 - 100 kHz `stress 20000`: 20000 good, 0 torn, 0 retries, 0 invalid/errors, max
   24414 us. One FF-tail validate failure (offset 64, `nack-pos 59`) appeared in
   an earlier 13185-read run that the bench timeout cut short and did not

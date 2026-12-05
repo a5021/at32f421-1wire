@@ -24,8 +24,8 @@ transport rate.
 | `stress 1000`, 100 kHz, 93 ohm | 0 retries, 0 invalid/errors; max 24405 us |
 | `run soak 1200`, 400 kHz, 22 ohm (rejected) | 182758 good, 204 torn, 509 retries, 0 invalid/errors; max 6494 us |
 | `run soak 1200` suite, 22 ohm (rejected) | 57/58 PASS; only residual T53 random fuzz failed |
-| `run soak 1200`, 400 kHz, 93 ohm | 184142 good, 545 torn, 7 retries, 0 invalid/errors; max 6352 us |
-| `run soak 1200` suite, 93 ohm | 58/58 PASS |
+| `run soak 1200`, 400 kHz, 93 ohm, final build | 185021 good, 631 torn, 12 retries (0.065/1000), 0 invalid/errors; max 6349 us |
+| `run soak 1200` suite, 93 ohm, final build | 58/58 PASS |
 | T46 SDA-stuck policy | PASS in production and diagnostic builds |
 | T46 open-frame timeout | PASS: production recovers, diagnostic waits for next address |
 | T46 slow master pause | PASS: no recovery during a 1200 ms SCL-low write pause |
@@ -302,8 +302,8 @@ in-flight pass overlap issue.
 ## Remaining
 - The installed 93 ohm PA10 resistor met the short-run transport target, gives
   3.1 V at the DS18B20 under load in `Convert T` (user measured), and passed
-  the current-build 20-minute soak: 184142 good, 545 torn, 7 retries
-  (0.038/1000), 0 invalid/errors, max 6352 us.
+  the final-build 20-minute soak: 185021 good, 631 torn, 12 retries
+  (0.065/1000), 0 invalid/errors, max 6349 us; the suite finished 58/58.
 - The bench harness no longer mistakes the power-up suite's `RESULT` for the
   command result, and waits for the tester prompt before sending a command.
   `make test-bench` covers both waits with a fake serial port (9 checks);
@@ -312,6 +312,9 @@ in-flight pass overlap issue.
   tester, and the stress loop still printed `PASS` with fewer reads. The tester
   now prints `RESULT: ABORTED` on a mid-run abort, and `bench.ps1` exits 2 with
   `TIMEOUT: no RESULT` when the wait expires.
+- `run full` now resets the soak window to 60 s. Previously it inherited the
+  last `run soak N` value, so `run full` after `run soak 1200` ran a 20-minute
+  soak and looked like a hang.
 - At 100 kHz one validate failure appeared in a 13185-read run: offset 64 read
   as eight `0xFF`, map CRC `FFFF`, `nack-pos 59` (FF-tail class). It did not
   reproduce in the following `stress 20000` (20000 good, 0 retries).
