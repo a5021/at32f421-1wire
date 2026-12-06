@@ -32,6 +32,24 @@ static uint8_t from_bcd(uint8_t value)
     return (uint8_t)(((value >> 4) * 10u) + (value & 0x0Fu));
 }
 
+static uint8_t days_in_month(uint16_t year, uint8_t month)
+{
+    static const uint8_t month_days[12] = {
+        31u, 28u, 31u, 30u, 31u, 30u, 31u, 31u, 30u, 31u, 30u, 31u
+    };
+    uint8_t days;
+
+    if ((month == 0u) || (month > 12u)) {
+        return 0u;
+    }
+    days = month_days[month - 1u];
+    if ((month == 2u) && ((year % 4u) == 0u) &&
+        (((year % 100u) != 0u) || ((year % 400u) == 0u))) {
+        days = 29u;
+    }
+    return days;
+}
+
 static void unlock(void)
 {
     ERTC_WP = 0xCAu;
@@ -113,6 +131,9 @@ bool rtc_hw_init(void)
             lock();
             return false;
         }
+        /* Mark the hardware clock as initialized even if the backup CRC is
+         * rewritten later by rtc_init(). */
+        ERTC_DT1 = RTC_MAGIC;
     }
     lock();
     return true;
@@ -130,9 +151,6 @@ bool rtc_hw_read(rtc_civil_t *out)
     uint8_t year;
     uint16_t full_year;
     uint8_t max_day;
-    static const uint8_t month_days[12] = {
-        31u, 28u, 31u, 30u, 31u, 30u, 31u, 31u, 30u, 31u, 30u, 31u
-    };
 
     if ((out == 0) || !rtc_hw_hext_ok()) {
         return false;
@@ -151,11 +169,7 @@ bool rtc_hw_read(rtc_civil_t *out)
         return false;
     }
     full_year = (uint16_t)(2000u + year);
-    max_day = month_days[month - 1u];
-    if ((month == 2u) && ((full_year % 4u) == 0u) &&
-        (((full_year % 100u) != 0u) || ((full_year % 400u) == 0u))) {
-        max_day = 29u;
-    }
+    max_day = days_in_month(full_year, month);
     if (day > max_day) {
         return false;
     }
@@ -172,10 +186,18 @@ bool rtc_hw_set(const rtc_civil_t *value)
 {
     uint32_t time;
     uint32_t date;
+    uint8_t max_day;
     bool ok;
 
     if ((value == 0) || (value->year < 2000u) || (value->year > 2099u) ||
+        (value->month == 0u) || (value->month > 12u) ||
+        (value->day == 0u) || (value->hour > 23u) ||
+        (value->minute > 59u) || (value->second > 59u) ||
         !rtc_hw_hext_ok()) {
+        return false;
+    }
+    max_day = days_in_month(value->year, value->month);
+    if ((max_day == 0u) || (value->day > max_day)) {
         return false;
     }
     unlock();
@@ -210,9 +232,13 @@ bool rtc_hw_backup_read(uint32_t *magic, uint32_t *epoch, uint32_t *flags,
 
 bool rtc_hw_backup_write(uint32_t epoch, uint32_t flags, uint32_t crc)
 {
+    /* ERTC_WP protects the backup registers too: unlock first.  The magic is
+     * written last so a partial update is never treated as valid. */
+    unlock();
     ERTC_DT2 = epoch;
     ERTC_DT3 = flags;
     ERTC_DT4 = crc;
     ERTC_DT1 = RTC_MAGIC;
+    lock();
     return true;
 }
