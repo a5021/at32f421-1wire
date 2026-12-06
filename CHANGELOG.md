@@ -25,6 +25,12 @@
   pull-up and no-reset continuation.
 
 ### Fixed
+- RTC backup registers were written while `ERTC_WP` was still locked, so the
+  magic/epoch/CRC were silently discarded and the clock re-initialised on
+  every reset.  `rtc_hw_backup_write()` now unlocks before updating
+  `ERTC_DT1..DT4` and locks afterwards.  `rtc_hw_set()` also validates the
+  calendar fields (month/day/hour/minute/second, leap years) instead of only
+  the year.
 - The manager watchdog now also recovers a wedged 1-Wire pass while the
   manager sits in `MGR_WAIT`; previously an active pass that never produced
   its update event held the idle wait forever and the watchdog skipped it.
