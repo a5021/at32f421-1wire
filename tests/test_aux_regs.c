@@ -123,6 +123,7 @@ static void test_post_event_slots(void)
     for (uint16_t i = 0u; i < 9u; i++) {
         aux_regs_post_event(EVENT_I2C_FAULT, 1u, 3u, 0u, i);
     }
+    TF_CHECK_EQ(1u, aux_regs_dropped());
     aux_regs_poll();
     /* Only eight slots exist; the ninth distinct event is dropped. */
     TF_CHECK_EQ(1u, event_log_count());

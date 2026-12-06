@@ -19,6 +19,7 @@ typedef struct {
 } aux_event_t;
 
 static aux_event_t pending_events[AUX_EVENT_SLOTS];
+static uint8_t  aux_event_dropped;
 static uint32_t rtc_write_value;
 static uint8_t  rtc_write_count;
 static bool     rtc_write_active;
@@ -31,6 +32,7 @@ static uint8_t  log_offset;
 void aux_regs_init(void)
 {
     memset(pending_events, 0, sizeof(pending_events));
+    aux_event_dropped = 0u;
     rtc_write_value = 0u;
     rtc_write_count = 0u;
     rtc_write_active = false;
@@ -175,6 +177,16 @@ void aux_regs_post_event(uint8_t type, uint8_t manager_state, uint8_t reason,
             return;
         }
     }
+    /* The 256-byte map has no free byte, so this counter is internal;
+     * tests/test_aux_regs.c checks that it increments. */
+    if (aux_event_dropped != 0xFFu) {
+        aux_event_dropped++;
+    }
+}
+
+uint8_t aux_regs_dropped(void)
+{
+    return aux_event_dropped;
 }
 
 void aux_regs_log_system_reset(uint8_t manager_state, uint16_t cycle)

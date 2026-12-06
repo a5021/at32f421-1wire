@@ -10,6 +10,8 @@
 - `REG_DEVICES` is clamped to the 16-entry ROM table so the published count
   and the ROM list cannot disagree when more than 16 devices are present.
 - Added the `CMD_CLEAR_STALL` (7) symbol used by the command dispatcher.
+- `aux_regs` now counts pending events dropped because all eight slots were
+  full (`aux_regs_dropped()`), covered by the host test.
 
 ### Added
 - Register-map version `0x08`: raw 1-Wire mailbox selected by `REG_BANK`
