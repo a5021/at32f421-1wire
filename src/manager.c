@@ -235,7 +235,16 @@ void manager_command(uint8_t cmd)
         g_cmd = cmd;
         return;
     }
-    g_cmd = cmd;
+    if ((cmd == 1u) || (cmd == 2u) || (cmd == 3u)) {
+        g_cmd = cmd;
+        return;
+    }
+    if ((cmd == CMD_SYSTEM_RESET) || (cmd == CMD_CLEAR_STALL)) {
+        /* Handled by the I2C slave dispatch, not by the manager loop. */
+        return;
+    }
+    /* Unknown command: report failure instead of leaving REG_CMD stale. */
+    g_regs[REG_CMD] = 0x81u;
 }
 
 uint8_t manager_raw_read(uint8_t addr)
@@ -508,7 +517,7 @@ static void publish_fill(uint8_t *dst)
     dst[REG_MAGIC] = 0x5Au;
     dst[REG_VERSION] = BRIDGE_MAP_VERSION;
     dst[REG_FLAGS] = flags;
-    dst[REG_DEVICES] = (uint8_t)((device_count > 255u) ? 255u : device_count);
+    dst[REG_DEVICES] = (uint8_t)((device_count > DEV_MAX) ? DEV_MAX : device_count);
     dst[REG_DS18B20] = (uint8_t)((ds18b20_count > 255u) ? 255u : ds18b20_count);
     dst[REG_ERROR] = (uint8_t)last_error;
     dst[REG_CYCLE_L] = (uint8_t)(cycle_next & 0xFFu);
