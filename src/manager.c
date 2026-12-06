@@ -1411,7 +1411,7 @@ void manager_poll(void)
                 g_regs[REG_CMD] = 0x81u;
                 pio_sample_phase = PIO_SAMPLE_RESET;
                 pio_sample_started = false;
-                manager_state = MGR_PIO_SAMPLE;
+                manager_state = MGR_PUBLISH;
                 break;
             }
             for (i = 0u; (i < device_count) && (i < DEV_MAX); i++) {
@@ -1426,7 +1426,7 @@ void manager_poll(void)
                 g_regs[REG_CMD] = 0x81u;
                 pio_sample_phase = PIO_SAMPLE_RESET;
                 pio_sample_started = false;
-                manager_state = MGR_PIO_SAMPLE;
+                manager_state = MGR_PUBLISH;
                 break;
             }
             if (!ds2431_write_start(&eeprom, roms[i],
@@ -1437,7 +1437,7 @@ void manager_poll(void)
                 g_regs[REG_CMD] = 0x81u;
                 pio_sample_phase = PIO_SAMPLE_RESET;
                 pio_sample_started = false;
-                manager_state = MGR_PIO_SAMPLE;
+                manager_state = MGR_PUBLISH;
                 break;
             }
             eeprom_write_started = 1u;
@@ -1453,7 +1453,7 @@ void manager_poll(void)
         eeprom_write_started = 0u;
         pio_sample_phase = PIO_SAMPLE_RESET;
         pio_sample_started = false;
-        manager_state = MGR_PIO_SAMPLE;
+        manager_state = MGR_PUBLISH;
         break;
     }
 
