@@ -144,6 +144,7 @@ extern "C" {
 #define FAULT_UNLOCK_WINDOW_US  10000u
 
 #define CMD_SYSTEM_RESET        6u      /* software reset, used by host drivers */
+#define CMD_CLEAR_STALL         7u
 #define CMD_CLEAR_LOG           8u
 #define CMD_EEPROM_WRITE        9u      /* stage 8 data + block in raw TX */
 #define CMD_PIO_READ            10u     /* DS2413 PIO read; result in raw RX */

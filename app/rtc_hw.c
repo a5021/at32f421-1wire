@@ -232,6 +232,8 @@ bool rtc_hw_backup_read(uint32_t *magic, uint32_t *epoch, uint32_t *flags,
 
 bool rtc_hw_backup_write(uint32_t epoch, uint32_t flags, uint32_t crc)
 {
+    bool ok;
+
     /* ERTC_WP protects the backup registers too: unlock first.  The magic is
      * written last so a partial update is never treated as valid. */
     unlock();
@@ -239,6 +241,9 @@ bool rtc_hw_backup_write(uint32_t epoch, uint32_t flags, uint32_t crc)
     ERTC_DT3 = flags;
     ERTC_DT4 = crc;
     ERTC_DT1 = RTC_MAGIC;
+    /* Read back the commit marker and CRC; a protected/locked write would
+     * leave the old values here. */
+    ok = (ERTC_DT1 == RTC_MAGIC) && (ERTC_DT4 == crc);
     lock();
-    return true;
+    return ok;
 }

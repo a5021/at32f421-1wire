@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Fixed
+- Unknown `REG_CMD` values now set `REG_CMD=0x81` instead of silently
+  leaving a stale status.
+- `rtc_hw_backup_write()` reads back `ERTC_DT1`/`ERTC_DT4` and reports
+  failure if the write did not stick.
+- `REG_DEVICES` is clamped to the 16-entry ROM table so the published count
+  and the ROM list cannot disagree when more than 16 devices are present.
+- Added the `CMD_CLEAR_STALL` (7) symbol used by the command dispatcher.
+
 ### Added
 - Register-map version `0x08`: raw 1-Wire mailbox selected by `REG_BANK`
   (`0x4B`).  `REG_BANK=1` maps `0x40..0x7F` to reset / write / read /
