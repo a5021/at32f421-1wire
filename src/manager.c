@@ -36,6 +36,12 @@ static uint32_t search_next_ds;
 static int16_t  temp_raw[DEV_MAX];
 static uint8_t  temp_status[DEV_MAX];
 static uint8_t  sp_sel[9];
+/* Full scratchpad cache, in DS18B20 order.  Bank 2 publishes this so the
+ * host can read TH/TL/config for every sensor without re-selecting. */
+static uint8_t  scratchpad_cache[DEV_MAX][9];
+static uint16_t scratchpad_valid;
+static uint16_t scratchpad_crc;
+static uint16_t scratchpad_cycle;
 static uint8_t  eeprom_data[8];
 static uint8_t  eeprom_status;
 static uint8_t  eeprom_write_data[8];
@@ -358,6 +364,57 @@ bool __attribute__((weak)) manager_i2c_busy(void)
     return false;
 }
 
+static uint16_t scratch_crc16(const uint8_t *data, uint32_t len)
+{
+    uint16_t crc = 0xFFFFu;
+
+    for (uint32_t i = 0u; i < len; i++) {
+        crc ^= (uint16_t)((uint16_t)data[i] << 8);
+        for (int b = 0; b < 8; b++) {
+            crc = (crc & 0x8000u) ? (uint16_t)((crc << 1) ^ 0x1021u)
+                                  : (uint16_t)(crc << 1);
+        }
+    }
+    return crc;
+}
+
+static void scratch_cache_meta(void)
+{
+    scratchpad_crc = scratch_crc16((const uint8_t *)scratchpad_cache,
+                                   sizeof(scratchpad_cache));
+    scratchpad_cycle = (uint16_t)cycle;
+}
+
+static void scratch_cache_reset(void)
+{
+    memset(scratchpad_cache, 0xFF, sizeof(scratchpad_cache));
+    scratchpad_valid = 0u;
+    scratch_cache_meta();
+}
+
+uint8_t manager_scratch_read(uint8_t addr)
+{
+    if (addr < sizeof(scratchpad_cache)) {
+        return ((const uint8_t *)scratchpad_cache)[addr];
+    }
+    switch (addr) {
+    case REG_SCRATCH_BANK_CRC_L:
+        return (uint8_t)(scratchpad_crc & 0xFFu);
+    case REG_SCRATCH_BANK_CRC_H:
+        return (uint8_t)(scratchpad_crc >> 8);
+    case REG_SCRATCH_BANK_VALID_L:
+        return (uint8_t)(scratchpad_valid & 0xFFu);
+    case REG_SCRATCH_BANK_VALID_H:
+        return (uint8_t)(scratchpad_valid >> 8);
+    case REG_SCRATCH_BANK_CYCLE_L:
+        return (uint8_t)(scratchpad_cycle & 0xFFu);
+    case REG_SCRATCH_BANK_CYCLE_H:
+        return (uint8_t)(scratchpad_cycle >> 8);
+    default:
+        return 0xFFu;
+    }
+}
+
 void manager_init(void)
 {
     memset((void *)g_regs, 0, sizeof(g_regs));
@@ -384,6 +441,7 @@ void manager_init(void)
     pio_sample_phase = PIO_SAMPLE_DONE;
     pio_sample_started = false;
     clear_results();
+    scratch_cache_reset();
 
     memset(raw_mb, 0, sizeof(raw_mb));
     raw_mb[REG_RAW_STATUS - REG_RAW_BASE] = (uint8_t)OW_OK;
@@ -724,9 +782,20 @@ static void manager_search(void)
         /* Only a complete pass replaces the published list: a failed rescan
          * leaves the last known-good devices in place instead of publishing a
          * truncated count over the old ROM map. */
+        bool list_changed = (device_count != search_next_count) ||
+                            (ds18b20_count != search_next_ds);
+
+        for (uint32_t i = 0u; (i < search_next_count) && !list_changed; i++) {
+            if (memcmp(roms[i], roms_next[i], 8u) != 0) {
+                list_changed = true;
+            }
+        }
         memcpy(roms, roms_next, sizeof(roms));
         device_count = search_next_count;
         ds18b20_count = search_next_ds;
+        if (list_changed) {
+            scratch_cache_reset();
+        }
         if (ds18b20_count == 0u) {
             bus_parasite = false;
         }
@@ -1332,12 +1401,17 @@ void manager_poll(void)
             temp_status[read_sensor] = (uint8_t)st;
             if (st == OW_OK) {
                 temp_raw[read_sensor] = sensor.raw;
+                memcpy(scratchpad_cache[read_sensor], sensor.sp, 9u);
+                scratchpad_valid |= (uint16_t)(1u << read_sensor);
                 ok_count++;
             } else {
                 temp_raw[read_sensor] = (int16_t)0x8000;
+                memset(scratchpad_cache[read_sensor], 0xFF, 9u);
+                scratchpad_valid &= (uint16_t)~(1u << read_sensor);
                 err_count++;
                 last_error = (uint32_t)st;
             }
+            scratch_cache_meta();
             if ((st == OW_OK) &&
                 (read_sensor == (uint32_t)(g_regs[REG_SELECTED] & 0x0Fu))) {
                 memcpy(sp_sel, sensor.sp, 9u);

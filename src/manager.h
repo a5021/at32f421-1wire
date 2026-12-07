@@ -170,6 +170,22 @@ extern "C" {
 #define DEV_MAX                 16u
 _Static_assert(REG_ROMS + 8u * DEV_MAX <= 256u, "ROM map overflows the register file");
 
+/* I2C banks.  Bank 0 is the published map, bank 1 the raw mailbox, bank 2
+ * the DS18B20 scratchpad cache (read-only). */
+#define REG_BANK_MAP             0u
+#define REG_BANK_RAW             1u
+#define REG_BANK_SCRATCH         2u
+
+/* Bank 2 layout: 16 scratchpads in DS18B20 order, then CRC/valid/cycle. */
+#define REG_SCRATCH_BANK_SIZE    (DEV_MAX * 9u)
+#define REG_SCRATCH_BANK_CRC_L   (REG_SCRATCH_BANK_SIZE + 0u)
+#define REG_SCRATCH_BANK_CRC_H   (REG_SCRATCH_BANK_SIZE + 1u)
+#define REG_SCRATCH_BANK_VALID_L (REG_SCRATCH_BANK_SIZE + 2u)
+#define REG_SCRATCH_BANK_VALID_H (REG_SCRATCH_BANK_SIZE + 3u)
+#define REG_SCRATCH_BANK_CYCLE_L (REG_SCRATCH_BANK_SIZE + 4u)
+#define REG_SCRATCH_BANK_CYCLE_H (REG_SCRATCH_BANK_SIZE + 5u)
+#define REG_SCRATCH_BANK_TOTAL   (REG_SCRATCH_BANK_SIZE + 6u)
+
 enum {
     MGR_SEARCH = 0,
     MGR_CONVERT,
@@ -224,6 +240,7 @@ uint32_t manager_eep_poll_max(void);
 bool manager_i2c_busy(void);
 
 /* Raw mailbox access, used by the I2C slave when REG_BANK == 1. */
+uint8_t manager_scratch_read(uint8_t addr);
 uint8_t manager_raw_read(uint8_t addr);
 void manager_raw_write(uint8_t addr, uint8_t value);
 bool manager_raw_active(void);

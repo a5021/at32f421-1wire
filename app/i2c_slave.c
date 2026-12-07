@@ -126,6 +126,9 @@ static uint8_t reg_byte(uint32_t addr)
 {
     uint8_t aux_value;
 
+    if (g_bank == REG_BANK_SCRATCH) {
+        return manager_scratch_read((uint8_t)addr);
+    }
     if ((addr & 0xFFu) == REG_BANK) {
         return g_bank;
     }
@@ -714,10 +717,12 @@ static void i2c_poll_frame(void)
             /* Snapshot bytes are read-only. Control bytes are latched or
              * staged here; the pointer still advances on block writes. */
             if (reg_ptr == REG_BANK) {
-                g_bank = (uint8_t)(value & 1u);
+                g_bank = (value <= REG_BANK_SCRATCH) ? value : REG_BANK_MAP;
             } else if ((g_bank == 1u) && (reg_ptr >= REG_RAW_BASE) &&
                        (reg_ptr < (REG_RAW_BASE + REG_RAW_MB_SIZE))) {
                 manager_raw_write((uint8_t)reg_ptr, value);
+            } else if (g_bank == REG_BANK_SCRATCH) {
+                /* Bank 2 is a read-only cache view. */
             } else if (!aux_regs_write((uint8_t)reg_ptr, value)) {
                 if (reg_ptr == REG_SPEED) {
                     if (value <= 1u) {

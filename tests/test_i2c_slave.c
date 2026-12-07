@@ -749,6 +749,31 @@ static void test_reset_cause(void)
     TF_CHECK_EQ(0u, i2c_hw_reset_cause());
 }
 
+static void test_bank2_scratch(void)
+{
+    reset_all();
+
+    /* Empty cache: all bytes 0xFF and no valid bits. */
+    start_write();
+    write_register(REG_BANK, REG_BANK_SCRATCH);
+    stop_frame();
+    TF_CHECK_EQ(0xFFu, i2c_slave_reg_byte(0x00u));
+    TF_CHECK_EQ(0x00u, i2c_slave_reg_byte(REG_SCRATCH_BANK_VALID_L));
+    TF_CHECK_EQ(0x00u, i2c_slave_reg_byte(REG_SCRATCH_BANK_VALID_H));
+
+    /* Bank 2 is read-only: a write must not change the cache. */
+    start_write();
+    write_register(0x00u, 0x12u);
+    stop_frame();
+    TF_CHECK_EQ(0xFFu, i2c_slave_reg_byte(0x00u));
+
+    /* Switching back restores the normal map. */
+    start_write();
+    write_register(REG_BANK, REG_BANK_MAP);
+    stop_frame();
+    TF_CHECK_EQ(0x5Au, i2c_slave_reg_byte(REG_MAGIC));
+}
+
 static void test_frame_timeout_and_stats(void)
 {
     reset_all();
@@ -813,4 +838,5 @@ void test_i2c_slave_run(void)
     test_rtc_dispatch();
     test_reset_cause();
     test_frame_timeout_and_stats();
+    test_bank2_scratch();
 }

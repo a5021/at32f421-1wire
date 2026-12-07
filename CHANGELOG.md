@@ -14,6 +14,10 @@
   full (`aux_regs_dropped()`), covered by the host test.
 
 ### Added
+- Bank 2 DS18B20 scratchpad cache: the manager stores the last good
+  9-byte scratchpad for every sensor and exposes them read-only through
+  `REG_BANK=2` (144 bytes + CRC/valid/cycle).  The host can read TH/TL/config
+  for all sensors without re-selecting them.
 - Register-map version `0x08`: raw 1-Wire mailbox selected by `REG_BANK`
   (`0x4B`).  `REG_BANK=1` maps `0x40..0x7F` to reset / write / read /
   strong-pull-up / search transactions, enabling a Linux `w1` master
