@@ -57,8 +57,8 @@ extern "C" {
 #define REG_DIAG_OW_STATE       0x5Cu   /* b0 ow_active, b1 forced_pullup, b2..b5 fault */
 #define REG_DIAG_OW_REPROG      0x5Du   /* TMR1 reprogrammed while ow_active, sat. */
 #define REG_DIAG_OW_PHASE       0x5Eu   /* low nibble sensor.phase, high sensor.stage */
-#define REG_DIAG_OW_MGR         0x5Fu   /* low nibble started flags, high read_dev */
-#define REG_DIAG_MGR            REG_DIAG_OW_MGR
+#define REG_DIAG_MGR            0x5Fu   /* low nibble started flags, high read_dev */
+#define REG_DIAG_OW_MGR         0x5Fu   /* bridge-viz name for the same byte */
 #define REG_RTC_UNIX            0x53u   /* 0x53..0x56, Unix seconds, writable */
 #define REG_RTC_STATUS          0x57u
 #define REG_LOG_OFFSET          0x58u   /* writable byte offset into event log */
