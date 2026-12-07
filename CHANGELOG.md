@@ -58,7 +58,7 @@
   DS2431 scratchpad CRC mismatch, presence loss before scratchpad read and
   Copy, short reads, RTC backup/civil write failures and impossible calendar
   dates, publish gated on I2C activity, unknown manager states, watchdog idle
-  progress and journal reformat-on-corruption. 954 + 116 checks; gcov line
+  progress and journal reformat-on-corruption. 1039 + 174 checks; gcov line
   coverage is 94.2% (`manager.c`), 94.2% (`i2c_slave.c`), 95.3%
   (`ds18b20.c`), 91.8% (`ds2431.c`), 96.6% (`onewire.c`), 99.4%
   (`event_log.c`) and 100% (`rtc.c`, `ow_crc.c`, `aux_regs.c`).

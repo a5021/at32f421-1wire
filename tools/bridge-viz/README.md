@@ -55,11 +55,12 @@ One JSON object per line from the tester (see `tools/rp2040-tester/README.md`):
 
 ```json
 {"viz":1,"t":123456,"hz":4,"khz":400,"utc":1764345600,"rst":7,
- "map":"5a0719...","log":"45545631...","lage":0}
+ "map":"5a0819...","log":"45545631...","lage":0}
 ```
 
 - `map`: 256-byte register file as 512 hex characters. Decoded per
-  `docs/register-map.md`; `BRIDGE_MAP_VERSION` is checked (currently `0x07`).
+  `docs/register-map.md`; the map version byte (`0x08`) is shown next to the
+  header.
 - `log`: 256-byte journal blob as 512 hex characters, re-read every 2 s.
   `lage` is its age in milliseconds. Decoded per `docs/event-log.md`.
 - Each blob's CRC is verified in the page: the map CRC-16/CCITT-FALSE over

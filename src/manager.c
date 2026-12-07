@@ -22,7 +22,8 @@ static ds18b20_t   sensor;
 static ds2431_t    eeprom;
 
 /* device_count counts every device the search finds; roms[] stores at most
- * DEV_MAX of them.  REG_DEVICES still reports the total. */
+ * DEV_MAX of them.  REG_DEVICES is clamped to DEV_MAX so the published count
+ * and the ROM list cannot disagree. */
 static uint8_t  roms[DEV_MAX][8];
 static uint32_t device_count;
 static uint32_t ds18b20_count;
@@ -124,7 +125,7 @@ static uint8_t  raw_mb[REG_RAW_MB_SIZE];
 static void pio_store_sample(void)
 {
     /* Use the last three TX bytes: EEPROM reads fill RX, and the normal TX
-     * lengths (4..9 bytes) never reach these.  A 25-byte generic transfer
+     * lengths (4..9 bytes) never reach these.  A full 20-byte generic transfer
      * overwrites them, which the marker lets the host detect. */
     raw_mb[REG_RAW_TX + REG_RAW_TX_MAX - 3u - REG_RAW_BASE] = pio_status;
     raw_mb[REG_RAW_TX + REG_RAW_TX_MAX - 2u - REG_RAW_BASE] = pio_state;

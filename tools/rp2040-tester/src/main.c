@@ -1030,7 +1030,7 @@ static const cmd_desc_t command_table[] = {
     { "recover", "recover", "nine clocks and STOP on the I2C bus" },
     { "health", "health [clear]", "bus health: transactions, losses, flags" },
     { "fuzz", "fuzz [ops] [seed]", "inject faults on both sides, seeded" },
-    { "fault", "fault <code>", "arm one REG_FAULT code (1..5)" },
+    { "fault", "fault <code>", "arm one REG_FAULT code (1..11)" },
     { "sample", "sample [bytes]", "measure SCL with PIO" },
     { "bench", "bench", "100 vs 400 kHz read time" },
     { "watch", "watch temp|status|cycle", "1 Hz display until a key" },

@@ -1,8 +1,8 @@
 # Status
 
-Updated: 2026-12-02
+Updated: 2026-12-07
 
-## Current build (register map 0x07)
+## Current build (register map 0x08)
 
 The I2C priority guard was tested and rejected. A 1 ms whole-manager guard and
 a 50 us guard made short stress runs clean, but both reduced `run quick` to
@@ -49,13 +49,13 @@ transport rate.
 | `CMD_CLEAR_LOG` | PASS: deferred I2C-event queue is cleared with the journal |
 | manager stall diagnostics | PASS: host regression verifies sensor phase and TMR1/DMA records |
 | linker `.noinit` | PASS: NOLOAD segment has `FileSiz=0`; firmware `.bin` is 28520 bytes (`-O3` + LTO) |
-| host tests | 954 + 116 checks, 0 failures; gcov line coverage 91.8-100%; Python register-map check passes |
+| host tests | 1039 + 174 checks, 0 failures; gcov line coverage 91.8-100%; Python register-map check passes |
 | CMake | production and `DIAG_BUILD=ON` firmware builds link |
 
 Fixes in this build:
 - `STS1` and `STS2` reads that clear `ADDR7F` are adjacent in generated `-O2`
   assembly.
-- Register-map version is `0x07`; the tester reads the shared version constant.
+- Register-map version is `0x08`; the tester reads the shared version constant.
 - ERTC provides Unix seconds from `HEXT/32` (`DIVA=124`, `DIVB=1999`). I2C can
   set time at `0x53..0x56`; BPR preserves it across WDT/software reset. The Pico
   tester requests the host time at startup and sets the bridge before its boot
@@ -182,7 +182,8 @@ target: zero invalid/errors and at most one retry per 1000 reads at 400 kHz.
 The rejected 22 ohm soak had zero invalid/errors but 509/182758 retries, so it
 did not meet the target. The 93 ohm 20 000-read runs produced 5/40000 retries
 (0.125/1000), with zero invalid/errors. The current-build 93 ohm 20-minute
-soak has not been run.
+soak produced 185021 good, 631 torn, 12 retries (0.065/1000), 0
+invalid/errors, max 6349 us.
 
 ## Root-cause decision: clock stretching
 

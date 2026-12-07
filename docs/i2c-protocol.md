@@ -11,8 +11,8 @@ superloop iteration calls `i2c_poll()`. `manager_poll()` runs whenever no I2C
 frame is active; no quiet-time gate is used.
 
 Stretching is enabled by clearing `CTRL1.STRETCH` (bit 7): the bit is
-`NOSTRETCH`, as on STM32, so `1` disables stretching. The official AT32F421
-RM V2.05 confirms this polarity.
+`NOSTRETCH`, as on STM32, so `1` disables stretching. The AT32F421 reference
+manual V2.04 confirms this polarity.
 
 On this part `ADDR7F` clears only after a `STS1` read immediately followed by a
 `STS2` read; the generated code keeps those reads adjacent. `STOPF` clears by
@@ -25,13 +25,20 @@ address+W is the register pointer; subsequent bytes are written to consecutive
 registers (pointer auto-increments, wraps at 0xFF).
 
 Only `REG_SPEED` (`0x0F`), `REG_RTC_UNIX` (`0x53..0x56`),
-`REG_LOG_OFFSET` (`0x58`), `REG_CMD` (`0x60`), `REG_SELECTED` (`0x61`) and
-`REG_FAULT` (`0x62`) are writable; writes to any other address are ignored and
-the pointer still advances. `REG_SPEED`, `REG_RTC_UNIX`, `REG_CMD` and
-`REG_SELECTED` are staged at STOP and dispatched from the main loop at the next
-idle point. A new address arriving first drops that dispatch. An aborted transfer
-(BUSERR/ARLOST/OUF) also discards it. `REG_FAULT` requires unlock key `0xA5`
-followed by one fault code within 10 ms.
+`REG_LOG_OFFSET` (`0x58`), `REG_CMD` (`0x60`), `REG_SELECTED` (`0x61`),
+`REG_FAULT` (`0x62`) and `REG_BANK` (`0x4B`) are writable at the top level;
+writes to any other address are ignored and the pointer still advances.
+`REG_SPEED`, `REG_RTC_UNIX`, `REG_CMD` and `REG_SELECTED` are staged at STOP
+and dispatched from the main loop at the next idle point. A new address
+arriving first drops that dispatch. An aborted transfer (BUSERR/ARLOST/OUF)
+also discards it. `REG_FAULT` requires unlock key `0xA5` followed by one fault
+code within 10 ms.
+
+`REG_BANK` select is applied immediately. While `REG_BANK=1`, writes to
+`0x40..0x7F` go to the raw 1-Wire mailbox instead of the normal register set,
+so `REG_CMD` (`0x60`), `REG_SELECTED` (`0x61`) and `REG_FAULT` (`0x62`) are not
+reachable as commands until `REG_BANK=0` is written. `REG_SPEED` and the RTC
+registers stay writable because they fall outside the mailbox window.
 
 ### Read (bridge → master)
 
@@ -55,6 +62,9 @@ invalidate the payload; validate `REG_MAP_CRC`.
 | `6`   | Software reset (returns to the autonomous manager) |
 | `7`   | Clear manager stall counters |
 | `8`   | Clear the event log |
+| `9`   | DS2431 block write: 8 data bytes + block number staged in `REG_RAW_TX` |
+| `10`  | DS2413 PIO read; result in `REG_RAW_RX[0]` |
+| `11`  | DS2413 PIO write; value in `REG_RAW_TX[0]` |
 
 A command is queued if the manager is busy and runs when the current cycle
 reaches its idle state; a later command overwrites a still-pending one.
@@ -62,9 +72,10 @@ reaches its idle state; a later command overwrites a still-pending one.
 ### Raw 1-Wire mailbox (bank 1)
 
 Write `REG_BANK` (`0x4B`) to `1` to map `0x40..0x7F` to the raw mailbox
-described in `docs/register-map.md`.  Write `MB_TX_LEN`, `MB_RX_LEN`,
-`MB_PULLUP`, the TX bytes and finally `MB_CTRL = START | mode`; poll
-`MB_FLAGS.DONE`, read `MB_STATUS`/`MB_RX`, then write `REG_BANK = 0`.
+described in `docs/register-map.md`.  Write `REG_RAW_TX_LEN`, `REG_RAW_RX_LEN`,
+`REG_RAW_PULLUP`, the TX bytes and finally `REG_RAW_CTRL = START | mode`; poll
+`REG_RAW_FLAGS`, read `REG_RAW_STATUS`/`REG_RAW_RX`, then write
+`REG_BANK = 0`.
 The mailbox runs while the manager is paused, which is how the Linux w1 master
 uses the bridge.  Leave the I2C bus quiet during a long transaction: the slave
 only advances its 1-Wire state machine between I2C frames.
@@ -87,8 +98,8 @@ The prescaler is computed from the actual APB1 frequency:
 `APB1/(2·SCL)` standard, `APB1/(3·SCL)` fast (1:2 high:low). A speed change is
 latched at STOP but applied from the main loop after 50 us of idle-high bus,
 so peripheral reinitialization cannot race the next START. At 120 MHz APB1 the
-100 kHz TRISE value clamps to 63 (about 533 ns), still below the standard-mode
-1000 ns maximum.
+100 kHz TRISE value clamps to 63, which encodes 64 APB1 ticks (about 533 ns at
+120 MHz), still below the standard-mode 1000 ns maximum.
 
 ## Superloop timing
 
@@ -144,10 +155,11 @@ trade-off, not data loss.
 | 4 | `0x10` | Last DS2431 read OK |
 | 5 | `0x20` | At least one temperature error this cycle |
 | 6 | `0x40` | At least one DS18B20 is parasite-powered |
+| 7 | `0x80` | Last `CMD=9` DS2431 block write succeeded |
 
 ## Invalid-slot markers
 
-The bridge tracks the first 16 devices found by search. `REG_DEVICES`
-reports the total (may exceed 16). Unused temperature slots read
+The bridge tracks the first 16 devices found by search; `REG_DEVICES` is
+clamped to 16 so it matches the ROM table. Unused temperature slots read
 `0x8000`/`0xFF` and unused ROM slots read all `0xFF` — a rescan that finds
 fewer sensors does not leave stale data.

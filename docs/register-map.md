@@ -12,7 +12,7 @@ are byte offsets within the `0x42` slave (7-bit address `0x42`, transmitted as
 | `0x00` | 1 | `REG_MAGIC` | `0x5A` — sanity byte the master should check first |
 | `0x01` | 1 | `REG_VERSION` | Register-map version, `0x08` |
 | `0x02` | 1 | `REG_FLAGS` | Status flags (see below) |
-| `0x03` | 1 | `REG_DEVICES` | Total devices found by search (may exceed 16) |
+| `0x03` | 1 | `REG_DEVICES` | Devices found by search, clamped to 16 so it matches the ROM table |
 | `0x04` | 1 | `REG_DS18B20` | DS18B20 count (may exceed 16) |
 | `0x05` | 1 | `REG_ERROR` | Last error code |
 | `0x06` | 2 | `REG_CYCLE` | Cycle counter, little-endian |
@@ -34,8 +34,8 @@ are byte offsets within the `0x42` slave (7-bit address `0x42`, transmitted as
 | `0x57` | 1 | `REG_RTC_STATUS` | RTC state/source flags |
 | `0x58` | 1 | `REG_LOG_OFFSET` | Byte offset into the 256-byte event-log blob; writable |
 | `0x59..0x5B` | 3 | `REG_LOG_DATA` | Three-byte event-log read window |
-| `0x5C..0x5F` | 4 | — | Reserved, reads `0x00`, covered by map CRC |
-| `0x60` | 1 | `REG_CMD` | `1` rescan, `2` reread DS2431, `3` clear counters, `4` pause, `5` resume, `6` software reset, `7` clear stall counters, `8` clear event log, `9` DS2431 block write (writable) |
+| `0x5C..0x5F` | 4 | `REG_DIAG_OW_*` | Live diagnostics: `0x5C` `ow_active`/pull-up/armed fault code, `0x5D` TMR1 reprogram count, `0x5E` sensor phase/stage, `0x5F` started flags and read index |
+| `0x60` | 1 | `REG_CMD` | `1` rescan, `2` reread DS2431, `3` clear counters, `4` pause, `5` resume, `6` software reset, `7` clear stall counters, `8` clear event log, `9` DS2431 block write, `10` DS2413 PIO read, `11` DS2413 PIO write (writable) |
 | `0x61` | 1 | `REG_SELECTED` | Low nibble selects the sensor whose scratchpad is exposed; latched at STOP (writable) |
 | `0x62` | 1 | `REG_FAULT` | One-shot fault injection, see below (writable) |
 | `0x63` | 2 | `REG_MAP_CRC` | CRC-16/CCITT over the snapshot, little-endian |
@@ -87,11 +87,11 @@ When time is unset, event timestamps use seconds since boot. See
 
 ## Invalid-slot markers
 
-The bridge tracks the first 16 devices a search finds; `REG_DEVICES`
-still reports the total.  The temperature and status slots are indexed by
-DS18B20 ordinal (family `0x28` only), while the ROM slot is indexed by device
-ordinal, so the two indices diverge as soon as the bus carries a device of
-another family:
+The bridge tracks the first 16 devices a search finds; `REG_DEVICES` reports
+`min(total, 16)`, so the count always matches the ROM table.  The temperature
+and status slots are indexed by DS18B20 ordinal (family `0x28` only), while the
+ROM slot is indexed by device ordinal, so the two indices diverge as soon as
+the bus carries a device of another family:
 
 | Slot | Temperature (`0x10 + 2i`) | Status (`0x30 + i`) | ROM (`0x80 + 8j`) |
 |------|---------------------------|---------------------|-------------------|
@@ -108,7 +108,7 @@ master) without adding a firmware command per device family.  Writing
 |--------|------|--------|---------|
 | `0x40` | `REG_RAW_CTRL` | RW | `START`, `STRONG`, `NO_RESET`, `RESET_ONLY`, `PULLUP_ONLY`, `SEARCH`, `TOUCH`, `RESET_AFTER` |
 | `0x41` | `REG_RAW_FLAGS` | RO | `BUSY`, `DONE`, `ERROR`, `PRESENCE`, `STRONG`, `NO_PRESENCE` |
-| `0x42` | `REG_RAW_TX_LEN` | RW | bytes to write, 0..25 |
+| `0x42` | `REG_RAW_TX_LEN` | RW | bytes to write, 0..20 (larger values clamp) |
 | `0x43` | `REG_RAW_RX_LEN` | RW | bytes to read, 0..32 |
 | `0x44..0x45` | `REG_RAW_PULLUP` | RW | strong pull-up duration, little-endian ms |
 | `0x46` | `REG_RAW_STATUS` | RO | last `ow_status_t` |
@@ -139,11 +139,21 @@ services `manager_poll()` between frames.
 ### DS2431 block write (`CMD=9`)
 
 Stage the 8 data bytes in `REG_RAW_TX[0..7]` and the block number (0..15) in
-`REG_RAW_TX[8]`, then write `REG_CMD=9`.  The manager copies the staging at
+`REG_RAW_TX[8]` while `REG_BANK=1`, set `REG_BANK=0`, then write `REG_CMD=9`.
+The manager copies the staging at
 command latch and runs `ds2431_write_start`/`ds2431_write_poll` (Write
 Scratchpad → read/verify → Copy Scratchpad).  `REG_CMD` reads `0x40` while
 running, `0x80` on success and `0x81` on failure; on success
 `FLAG_EEPROM_WRITE` is set and `REG_EEPROM_STATUS` is `0`.
+
+### DS2413 PIO commands (`CMD=10`, `CMD=11`)
+
+`CMD=10` (read) issues Skip ROM + `0xF5` and stores the PIO byte in
+`REG_RAW_RX[0]`. `CMD=11` (write) takes the value from `REG_RAW_TX[0]` (low two
+bits; stage it while `REG_BANK=1`, then return to bank 0 before writing
+`REG_CMD=11`), issues Skip ROM + `0x5A` + data + complement, then reads the
+result back; success requires `0xAA`. `REG_CMD` reads `0x40` while running, `0x80` on
+success and `0x81` on failure, as with `CMD=9`.
 
 ## Snapshot consistency
 
@@ -243,6 +253,7 @@ computing the same CRC:
 | `0x4E..0x4F` | live early-NACK diagnostics |
 | `0x50..0x52` | live hardware-abort and ACKFAIL-position diagnostics |
 | `0x53..0x5B` | live RTC and event-log window |
+| `0x5C..0x5F` | live 1-Wire and manager diagnostics |
 | `0x4B` | `REG_BANK`: host-owned bank selector |
 | `0x60..0x6F` | command latch, selection, fault, the CRC itself and the live diagnostics |
 | `0x79..0x7F` | worst-step and EEPROM timing counters, live |
@@ -273,12 +284,17 @@ advances, so a block write cannot modify the read-only snapshot.
 `REG_SELECTED` keeps the low nibble only. A selection at or beyond the
 DS18B20 count publishes `0xFF` in all nine scratchpad bytes instead of a
 stale scratchpad.
-`REG_CMD` is queued: if the manager is busy, commands `1`..`5` run when the
-current cycle reaches its idle state, and a later command overwrites a
-still-pending one (`4` pauses, `5` resumes). Command `8` clears the event log and
-any deferred I2C-event queue at the next idle dispatch. Other values are ignored. A command byte corrupted in
-flight is **not detectable** because `REG_CMD` is excluded from the map CRC, but
-the blast radius is bounded: unknown commands do nothing, `REG_SPEED` accepts
+`REG_CMD` is staged at STOP and dispatched at the next idle point. Commands
+`1`, `2`, `9`, `10` and `11` additionally wait until the manager reaches
+`MGR_WAIT`, so they never cut a conversion or EEPROM read in half; a later
+command overwrites a still-pending one (`4` requests pause, `5` resumes).
+Command `3` clears the health counters at dispatch and resets the cycle
+counters when the manager is idle. Commands `6` (software reset) and `7`
+(clear stall and publish maxima) are handled by the I2C slave dispatch.
+Command `8` clears the event log and the deferred I2C-event queue. Unknown
+values set `REG_CMD=0x81`. A command byte corrupted in flight is **not
+detectable** because `REG_CMD` is excluded from the map CRC, but the blast
+radius is bounded: unknown commands only report `0x81`, `REG_SPEED` accepts
 only `0`/`1`, and `REG_SELECTED` masks to the low nibble and falls back to the
 invalid scratchpad marker when out of range (T55).
 

@@ -76,10 +76,13 @@ Event types: `1` power-on, `2` WDT reset, `3` software reset, `4` manager stall,
 stores manager-stall hardware detail: state=`sensor.phase`, reason=`TMR1.ISTS`,
 reset=`TMR1.CTRL1`, cycle=`TMR1.CNT`, repeat=`TMR1.PR`. Type `9` stores DMA
 detail: state=`TMR1.RPR`, reason=`DMA3.CTRL`, reset=`DMA4.CTRL`, cycle=`DMA3.DTCNT`,
-repeat=`DMA4.DTCNT`. Types 8/9 never coalesce, so each stall keeps its hardware
-snapshot. Their repeat field is hardware payload and may be zero; it is not an
-event count. Reasons for types 1..7: `1` timeout,
-`2` repeated stall, `3` BUSERR, `4` ARLOST, `5` OUF.
+repeat=`DMA4.DTCNT`. Type `10` stores the manager state packet: state=`ow_active`
+plus the started flags, reason=`0`, reset=`read_pos` (low nibble device, high
+nibble sensor), cycle=packed sensor phase/stage and EEPROM phase/mode, and
+repeat=`ow_hal_reprog_count()` (TMR1 reprogrammed while active). Types 8, 9 and 10 never
+coalesce, so each stall keeps its hardware snapshot. Their repeat field is
+hardware payload and may be zero; it is not an event count. Reasons for types
+1..7: `1` timeout, `2` repeated stall, `3` BUSERR, `4` ARLOST, `5` OUF.
 
 I2C errors only set pending counters in `i2c_poll_frame()`. The main loop drains
 them while idle. Identical errors are coalesced into one record with a repeat
@@ -89,8 +92,11 @@ power-on, reset or manager-recovery records. CRC uses a 256-entry table.
 ## Manager watchdog
 
 Production firmware considers a manager operation stalled after 2 seconds
-without internal progress. Progress includes driver phase, search bit/ROM count,
-read index, EEPROM phase and publish phase, not only `REG_MGR` or `REG_CYCLE`.
+without internal progress. In `MGR_WAIT` the limit is 8 seconds, because that
+state only arms a 200 ms inter-cycle delay and a still-active 1-Wire pass
+would otherwise hold it forever. Progress includes driver phase, search
+bit/ROM count, read index, EEPROM phase and publish phase, not only `REG_MGR`
+or `REG_CYCLE`.
 It logs the stall, cancels TMR1/DMA and strong pull-up, reinitializes the 1-Wire
 drivers, and restarts search. Three stalls within 60 seconds request a system
 reset. Any internal progress clears the reset-loop counter. `DIAG_BUILD` leaves

@@ -35,8 +35,10 @@
 ## Strong pull-up (parasite power)
 
 `ow_hal_strong_pullup(true)` switches PA10 to push-pull and forces the timer
-output HIGH. `ow_hal_strong_pullup(false)` restores open-drain and stops the
-timer (disables C3EN/TMREN).
+output HIGH. It is refused while a hardware pass is active, so the timer is
+never reprogrammed mid-transfer. `ow_hal_strong_pullup(false)` restores
+open-drain and stops the timer (disables C3EN/TMREN); if a pass is still
+active, the release is deferred to `ow_hal_done()`.
 
 ## Verified configurations
 

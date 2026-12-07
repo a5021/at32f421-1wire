@@ -12,7 +12,8 @@ RP2040 conformance tester and a Web Serial dashboard for the bridge.
   manual links. `make fetch-docs` puts them in the git-ignored
   `docs/datasheets/` directory.
 - [`docs/STATUS.md`](docs/STATUS.md) - measured bench and acceptance state.
-- [`PROTOCOL.md`](PROTOCOL.md) - I2C register map and command protocol.
+- [`docs/i2c-protocol.md`](docs/i2c-protocol.md) - I2C transaction rules,
+  commands and the raw 1-Wire mailbox.
 
 ## Hardware
 
@@ -100,7 +101,7 @@ registers, invalid-slot markers). Short summary:
 | `0x00` | `REG_MAGIC` | `0x5A` sanity byte |
 | `0x01` | `REG_VERSION` | Register-map version `0x08` |
 | `0x02` | `REG_FLAGS` | Search/busy/snapshot/error/parasite-power flags |
-| `0x03` | `REG_DEVICES` | Total devices found (may exceed 16) |
+| `0x03` | `REG_DEVICES` | Devices found by search, clamped to 16 |
 | `0x04` | `REG_DS18B20` | DS18B20 count (may exceed 16) |
 | `0x05` | `REG_ERROR` | Last error code |
 | `0x06` | `REG_CYCLE` | Cycle counter, little-endian |
@@ -112,7 +113,7 @@ registers, invalid-slot markers). Short summary:
 | `0x53..0x56` | `REG_RTC_UNIX` | Unix seconds set over I2C |
 | `0x57` | `REG_RTC_STATUS` | RTC valid/source/stale flags |
 | `0x58..0x5B` | `REG_LOG_*` | Paged 12-event journal with timestamps |
-| `0x60` | `REG_CMD` | Command: `1` rescan, `2` reread DS2431, `3` clear counters, `4` pause, `5` resume, `6` software reset |
+| `0x60` | `REG_CMD` | Command: `1` rescan, `2` reread DS2431, `3` clear counters, `4` pause, `5` resume, `6` software reset, `7` clear stall counters, `8` clear event log, `9` DS2431 block write, `10` DS2413 PIO read, `11` DS2413 PIO write |
 | `0x61` | `REG_SELECTED` | Sensor whose scratchpad is exposed (low nibble, writable) |
 | `0x70..0x78` | `REG_SCRATCH` | Selected DS18B20 scratchpad (9 bytes) |
 | `0x80..0xFF` | `REG_ROMS` | 16 × 8-byte ROM table |
@@ -139,10 +140,12 @@ slave timing, but a 400 kHz master is needed to verify 400 kHz on the wire.
 The Pico tester requests 440 kHz to compensate for the DW_apb_i2c overhead
 and measures 400 kHz on SCL.
 
-Only `REG_SPEED`, `REG_RTC_UNIX`, `REG_LOG_OFFSET`, `REG_CMD`, `REG_SELECTED`
-and unlocked `REG_FAULT` are writable; writes to any other register are ignored.
-STOP-latched commands, selections and RTC writes are dispatched at the next idle
-main-loop point. `REG_FAULT` requires key `0xA5` followed by a code within 10 ms.
+Only `REG_SPEED`, `REG_RTC_UNIX`, `REG_LOG_OFFSET`, `REG_CMD`, `REG_SELECTED`,
+`REG_BANK` and unlocked `REG_FAULT` are writable; writes to any other register
+are ignored. With `REG_BANK=1`, writes to `0x40..0x7F` target the raw mailbox
+instead. STOP-latched commands, selections and RTC writes are dispatched at the
+next idle main-loop point. `REG_FAULT` requires key `0xA5` followed by a code
+within 10 ms.
 
 The ERTC clock uses `HEXT/32` and survives WDT/software reset. The Pico tester
 requests the host time at startup (`TIME?`), then sets the bridge before
@@ -164,7 +167,7 @@ Requires `arm-none-eabi-gcc` (newlib) and GNU make.
 
 ```sh
 make            # build/at32f421-1wire.elf + .hex + .bin
-make test       # host tests + register-map check (954 + 116 checks)
+make test       # host tests + register-map check (1039 + 174 checks)
 make test-asan  # host tests under ASan/UBSan (Linux/CI)
 make coverage   # gcov line coverage per file
 make DIAG_BUILD=1   # diagnostics: no I2C recovery, hardware WDT or manager watchdog

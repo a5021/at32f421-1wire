@@ -76,7 +76,8 @@ extern "C" {
  * reserved byte 0x4B; when it is 1, addresses 0x40..0x7F are the mailbox
  * instead of the published snapshot.  The mailbox is deliberately small and
  * single-outstanding: a host writes the request, polls MB_FLAGS, then reads
- * the reply.  TX is 25 bytes and RX is 32 bytes (the engine limit is 32). */
+ * the reply.  TX is 20 bytes (REG_RAW_TX_MAX) and RX is 32 bytes (the engine
+ * limit is 32). */
 #define REG_BANK                0x4Bu
 #define REG_RAW_BASE            0x40u
 #define REG_RAW_CTRL            0x40u

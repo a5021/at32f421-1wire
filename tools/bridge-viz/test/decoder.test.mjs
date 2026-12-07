@@ -28,7 +28,8 @@ test('known DS18B20 ROM CRC', () => {
 });
 
 test('map CRC skip ranges', () => {
-  for (const i of [0x02, 0x08, 0x09, 0x0f, 0x49, 0x53, 0x5b, 0x60, 0x6f, 0x79, 0x7f]) {
+  for (const i of [0x02, 0x08, 0x09, 0x0f, 0x49, 0x53, 0x5b, 0x5c, 0x5d, 0x5e, 0x5f,
+                   0x60, 0x6f, 0x79, 0x7f]) {
     assert.equal(skipForMapCrc(i), true, `0x${i.toString(16)} must be skipped`);
   }
   for (const i of [0x00, 0x01, 0x03, 0x10, 0x30, 0x40, 0x48, 0x70, 0x80, 0xff]) {
@@ -50,7 +51,7 @@ test('demo map decodes with a valid CRC', () => {
 
   assert.equal(sample.map.length, 512);
   assert.equal(map.magicOk, true);
-  assert.equal(map.version, 0x07);
+  assert.equal(map.version, 0x08);
   assert.equal(map.mapCrc.ok, true);
   assert.equal(map.devices, 4);
   assert.equal(map.ds18b20, 3);

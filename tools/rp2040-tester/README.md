@@ -74,7 +74,7 @@ log              show latest timestamped bridge events
 probe <addr>     probe one I2C address
 recover          nine clocks and STOP on the I2C bus
 health [clear]   bus health: transactions, missed frames, sticky flags, verdict
-fault <code>      arm one REG_FAULT code (1, 3, 4, 5)
+fault <code>      arm one REG_FAULT code (1..11)
 fuzz [ops] [seed] inject faults on both sides with a reproducible seed
 stress [n]       n map reads at the current link speed, with retry diagnostics
 sample [bytes]   measure SCL with PIO (kHz, min/med/max, stretch)
@@ -152,7 +152,7 @@ the longest low gives the stretch.
 
 | ID | Check |
 |----|-------|
-| T12 | magic `0x5A`, shared register-map version (currently `0x07`) |
+| T12 | magic `0x5A`, shared register-map version (currently `0x08`) |
 | T13 | `REG_DS18B20` matches the `0x28` ROM count |
 | T14 | Dallas CRC-8 for every stored ROM |
 | T15 | unused slots: temp `0x8000`, status `0xFF`, ROM all `0xFF` |

@@ -75,7 +75,7 @@ export class DemoSource {
     const map = new Uint8Array(256);
 
     map[REG.MAGIC] = 0x5a;
-    map[REG.VERSION] = 0x07;
+    map[REG.VERSION] = 0x08;
     map[REG.FLAGS] = 0x01 | 0x08 | 0x10;   /* search done, snapshot, eeprom ok */
     map[REG.DEVICES] = this.roms.length;
     map[REG.DS18B20] = 3;
