@@ -308,6 +308,49 @@ static void test_selection_and_scratchpad(void)
     TF_CHECK(map_crc_ok());
 }
 
+static uint16_t scratch_bank_crc(void)
+{
+    uint16_t crc = 0xFFFFu;
+
+    for (uint32_t i = 0u; i < REG_SCRATCH_BANK_SIZE; i++) {
+        crc ^= (uint16_t)((uint16_t)manager_scratch_read((uint8_t)i) << 8);
+        for (int b = 0; b < 8; b++) {
+            crc = ((crc & 0x8000u) != 0u)
+                  ? (uint16_t)((uint16_t)(crc << 1) ^ 0x1021u)
+                  : (uint16_t)(crc << 1);
+        }
+    }
+    return crc;
+}
+
+static void test_scratchpad_bank(void)
+{
+    mock_reset();
+    (void)mock_add(MOCK_DS18B20, rom);
+    manager_init();
+    mock_set_busy_ticks(0);
+    TF_CHECK(wait_clean_cycle());
+    TF_CHECK(pump_until_cycle(1u));
+
+    TF_CHECK_EQ(0x50u, manager_scratch_read(0));
+    TF_CHECK_EQ(0x05u, manager_scratch_read(1));
+    TF_CHECK_EQ(0x4Bu, manager_scratch_read(2));   /* TH */
+    TF_CHECK_EQ(0x46u, manager_scratch_read(3));   /* TL */
+    TF_CHECK_EQ(0x7Fu, manager_scratch_read(4));   /* config */
+
+    TF_CHECK_EQ(0x01u, manager_scratch_read(REG_SCRATCH_BANK_VALID_L));
+    TF_CHECK_EQ(0x00u, manager_scratch_read(REG_SCRATCH_BANK_VALID_H));
+
+    {
+        uint16_t crc = scratch_bank_crc();
+
+        TF_CHECK_EQ((uint8_t)(crc & 0xFFu),
+                    manager_scratch_read(REG_SCRATCH_BANK_CRC_L));
+        TF_CHECK_EQ((uint8_t)(crc >> 8),
+                    manager_scratch_read(REG_SCRATCH_BANK_CRC_H));
+    }
+}
+
 static void test_clear_counters_command(void)
 {
     mock_reset();
@@ -676,6 +719,7 @@ void test_manager_run(void)
     test_cycle_pause_resume();
     test_eeprom_cycle();
     test_selection_and_scratchpad();
+    test_scratchpad_bank();
     test_clear_counters_command();
     test_read_crc_error_cycle();
     test_convert_failure_cycle();
