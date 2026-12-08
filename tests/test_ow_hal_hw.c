@@ -401,6 +401,106 @@ static void test_feed_no_reprogram_while_active(void)
     TF_CHECK(ow_hal_busy());
 }
 
+/* Minimal hardware contract model: every timer update event performs the DMA
+ * transfer the peripherals promise and one-cycle mode stops at RPR == 0.  Host
+ * pointers are wider than the 32-bit register fields, so the transfer source
+ * and sink are supplied to the model instead of being read back from maddr. */
+static const uint8_t *sim_src;
+static uint8_t *sim_dst;
+static uint32_t sim_i;
+
+static void sim_update(void)
+{
+    if ((test_dma1_ch3.ctrl & 1u) != 0u) {
+        test_tmr1.c3dt = sim_src[sim_i++];
+        test_dma1_ch3.maddr += 2u;
+        test_dma1_ch3.dtcnt--;
+        if (test_dma1_ch3.dtcnt == 0u) {
+            test_dma1_ch3.ctrl &= ~1u;
+        }
+    }
+    if ((test_dma1_ch4.ctrl & 1u) != 0u) {
+        sim_dst[sim_i++] = (uint8_t)test_tmr1.c4dt;
+        test_dma1_ch4.maddr += 1u;
+        test_dma1_ch4.dtcnt--;
+        if (test_dma1_ch4.dtcnt == 0u) {
+            test_dma1_ch4.ctrl &= ~1u;
+        }
+    }
+    if (test_tmr1.rpr != 0u) {
+        test_tmr1.rpr--;
+    } else {
+        test_tmr1.ctrl1_bit.tmren = 0u;
+        test_tmr1.ists |= 1u;                   /* OVFIF */
+    }
+}
+
+static void test_multislot_pass_shape(void)
+{
+    static uint8_t pulses[5] = { 60u, 5u, 60u, 5u, 0u };
+
+    reset_hw();
+    ow_hal_feed(pulses, 4u);
+
+    TF_CHECK(ow_hal_busy());
+    TF_CHECK(!ow_hal_done());
+    TF_CHECK_EQ(3u, test_tmr1.rpr);             /* slots - 1 updates */
+    TF_CHECK_EQ(OW_T_SLOT, test_tmr1.pr);
+    TF_CHECK_EQ(pulses[0], test_tmr1.c3dt);
+    TF_CHECK_EQ(4u, test_dma1_ch3.dtcnt);
+    TF_CHECK_EQ((uint32_t)(uintptr_t)&pulses[1], test_dma1_ch3.maddr);
+    TF_CHECK_EQ((uint32_t)(uintptr_t)&test_tmr1.c3dt, test_dma1_ch3.paddr);
+    TF_CHECK(test_dma1_ch3.ctrl & (1u << 4));   /* memory to peripheral */
+    TF_CHECK(test_dma1_ch3.ctrl & (1u << 7));   /* memory increment */
+    TF_CHECK(!(test_dma1_ch3.ctrl & (1u << 6)));/* no peripheral increment */
+
+    sim_src = &pulses[1];
+    sim_i = 0u;
+    sim_update();
+    TF_CHECK_EQ(pulses[1], test_tmr1.c3dt);
+    TF_CHECK(!ow_hal_done());
+    sim_update();
+    TF_CHECK_EQ(pulses[2], test_tmr1.c3dt);
+    sim_update();
+    TF_CHECK_EQ(pulses[3], test_tmr1.c3dt);
+    TF_CHECK(!ow_hal_done());
+    sim_update();
+    /* The last transfer releases the line with the terminator, then the
+     * one-cycle event stops the timer and raises OVFIF. */
+    TF_CHECK_EQ(0u, test_tmr1.c3dt);
+    TF_CHECK_EQ(0u, test_dma1_ch3.dtcnt);
+    TF_CHECK_EQ(0u, test_tmr1.ctrl1_bit.tmren);
+    TF_CHECK(ow_hal_done());
+    TF_CHECK(!ow_hal_busy());
+}
+
+static void test_capture_pass_shape(void)
+{
+    static uint8_t dst[16];
+
+    reset_hw();
+    ow_hal_read(dst, 16u);
+
+    TF_CHECK_EQ(15u, test_tmr1.rpr);            /* 16 slots - 1 */
+    TF_CHECK_EQ(OW_T_SLOT, test_tmr1.pr);
+    TF_CHECK_EQ(16u, test_dma1_ch4.dtcnt);
+    TF_CHECK_EQ((uint32_t)(uintptr_t)dst, test_dma1_ch4.maddr);
+    TF_CHECK_EQ((uint32_t)(uintptr_t)&test_tmr1.c4dt, test_dma1_ch4.paddr);
+    TF_CHECK(!(test_dma1_ch4.ctrl & (1u << 4)));/* peripheral to memory */
+
+    sim_dst = (uint8_t *)dst;
+    sim_i = 0u;
+    for (uint32_t i = 0u; i < 16u; i++) {
+        test_tmr1.c4dt = (i & 1u) ? 0x7Fu : 0x03u;
+        sim_update();
+    }
+    TF_CHECK_EQ(0x03u, dst[0]);
+    TF_CHECK_EQ(0x7Fu, dst[1]);
+    TF_CHECK_EQ(0x7Fu, dst[15]);
+    TF_CHECK(ow_hal_done());
+    TF_CHECK(!ow_hal_busy());
+}
+
 int main(void)
 {
     TF_RUN(test_init);
@@ -413,5 +513,7 @@ int main(void)
     TF_RUN(test_pullup_and_snapshot);
     TF_RUN(test_pullup_no_reprogram_while_active);
     TF_RUN(test_feed_no_reprogram_while_active);
+    TF_RUN(test_multislot_pass_shape);
+    TF_RUN(test_capture_pass_shape);
     return tf_summary();
 }
