@@ -72,6 +72,7 @@ extern "C" {
 #define REG_EEP_POLL            0x7Fu   /* worst ds2431_read_poll, us */
 #define REG_SCRATCH             0x70u
 #define REG_ROMS                0x80u
+#define REG_MAP_SIZE            256u
 
 /* Raw 1-Wire mailbox, visible in bank 1.  REG_BANK lives in the otherwise
  * reserved byte 0x4B; when it is 1, addresses 0x40..0x7F are the mailbox
@@ -145,6 +146,11 @@ extern "C" {
 #define FAULT_UNLOCK_KEY        0xA5u
 #define FAULT_UNLOCK_WINDOW_US  10000u
 
+#define CMD_RESCAN              1u
+#define CMD_REREAD_EEPROM       2u
+#define CMD_CLEAR_COUNTERS      3u
+#define CMD_PAUSE               4u
+#define CMD_RESUME              5u
 #define CMD_SYSTEM_RESET        6u      /* software reset, used by host drivers */
 #define CMD_CLEAR_STALL         7u
 #define CMD_CLEAR_LOG           8u
@@ -170,7 +176,8 @@ extern "C" {
 #define EVENT_REASON_OUF        5u
 
 #define DEV_MAX                 16u
-_Static_assert(REG_ROMS + 8u * DEV_MAX <= 256u, "ROM map overflows the register file");
+_Static_assert(REG_ROMS + 8u * DEV_MAX <= REG_MAP_SIZE,
+               "ROM map overflows the register file");
 
 /* I2C banks.  Bank 0 is the published map, bank 1 the raw mailbox, bank 2
  * the DS18B20 scratchpad cache (read-only). */
@@ -179,7 +186,8 @@ _Static_assert(REG_ROMS + 8u * DEV_MAX <= 256u, "ROM map overflows the register 
 #define REG_BANK_SCRATCH         2u
 
 /* Bank 2 layout: 16 scratchpads in DS18B20 order, then CRC/valid/cycle. */
-#define REG_SCRATCH_BANK_SIZE    (DEV_MAX * 9u)
+#define REG_SCRATCH_STRIDE       9u
+#define REG_SCRATCH_BANK_SIZE    (DEV_MAX * REG_SCRATCH_STRIDE)
 #define REG_SCRATCH_BANK_CRC_L   (REG_SCRATCH_BANK_SIZE + 0u)
 #define REG_SCRATCH_BANK_CRC_H   (REG_SCRATCH_BANK_SIZE + 1u)
 #define REG_SCRATCH_BANK_VALID_L (REG_SCRATCH_BANK_SIZE + 2u)
@@ -204,7 +212,7 @@ enum {
 
 /* Shared register file, defined here but also visible to the I2C bridge
  * in app/i2c_slave.c through this declaration. */
-extern uint8_t g_regs[256];
+extern uint8_t g_regs[REG_MAP_SIZE];
 
 /* Initial state for a cold start. */
 void manager_init(void);

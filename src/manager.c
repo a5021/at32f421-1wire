@@ -13,6 +13,7 @@
 #include "aux_regs.h"
 #include "event_log.h"
 #include "onewire.h"
+#include "ow_families.h"
 #include "ds18b20.h"
 #include "ds2431.h"
 #include "ow_hal.h"
@@ -207,11 +208,11 @@ void manager_command(uint8_t cmd)
 {
     /* 4 pauses the cycle, 5 resumes it.  Pause only takes effect in MGR_WAIT
      * so a conversion or an EEPROM read is never cut in half. */
-    if (cmd == 4u) {
+    if (cmd == CMD_PAUSE) {
         pause_requested = 1u;
         return;
     }
-    if (cmd == 5u) {
+    if (cmd == CMD_RESUME) {
         pause_requested = 0u;
         paused = 0u;
         return;
@@ -242,7 +243,8 @@ void manager_command(uint8_t cmd)
         g_cmd = cmd;
         return;
     }
-    if ((cmd == 1u) || (cmd == 2u) || (cmd == 3u)) {
+    if ((cmd == CMD_RESCAN) || (cmd == CMD_REREAD_EEPROM) ||
+        (cmd == CMD_CLEAR_COUNTERS)) {
         g_cmd = cmd;
         return;
     }
@@ -770,7 +772,7 @@ static void manager_search(void)
     if (st == OW_OK) {
         if (search_next_count < DEV_MAX) {
             memcpy(roms_next[search_next_count], search.rom, 8u);
-            if (search.rom[0] == 0x28u) {
+            if (search.rom[0] == OW_FAMILY_DS18B20) {
                 search_next_ds++;
             }
         }
@@ -1125,7 +1127,7 @@ static void raw_poll(void)
         if (st == OW_OK) {
             if (raw_search_next_count < DEV_MAX) {
                 memcpy(roms_next[raw_search_next_count], search.rom, 8u);
-                if (search.rom[0] == 0x28u) {
+                if (search.rom[0] == OW_FAMILY_DS18B20) {
                     raw_search_next_ds++;
                 }
             }
@@ -1366,7 +1368,7 @@ void manager_poll(void)
     case MGR_READ:
         /* device_count counts every device the search found, while roms[]
          * stores at most DEV_MAX of them: walk only the stored range. */
-        while ((read_dev < rom_count()) && (roms[read_dev][0] != 0x28u)) {
+        while ((read_dev < rom_count()) && (roms[read_dev][0] != OW_FAMILY_DS18B20)) {
             read_dev++;
         }
         if ((read_dev >= rom_count()) || (read_sensor >= DEV_MAX)) {
@@ -1432,7 +1434,7 @@ void manager_poll(void)
             uint32_t d;
 
             for (i = 0u; (i < device_count) && (i < DEV_MAX); i++) {
-                if (roms[i][0] == 0x2Du) {
+                if (roms[i][0] == OW_FAMILY_DS2431) {
                     found = 1;
                     break;
                 }
@@ -1499,7 +1501,7 @@ void manager_poll(void)
                 break;
             }
             for (i = 0u; (i < device_count) && (i < DEV_MAX); i++) {
-                if (roms[i][0] == 0x2Du) {
+                if (roms[i][0] == OW_FAMILY_DS2431) {
                     found = 1;
                     break;
                 }
@@ -1549,7 +1551,7 @@ void manager_poll(void)
             bool found = false;
 
             for (i = 0u; (i < device_count) && (i < DEV_MAX); i++) {
-                if (roms[i][0] == 0x3Au) {
+                if (roms[i][0] == OW_FAMILY_DS2413) {
                     found = true;
                     break;
                 }

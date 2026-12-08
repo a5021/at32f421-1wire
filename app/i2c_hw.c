@@ -5,7 +5,6 @@
 #include "i2c_hw.h"
 #include "manager.h"
 
-#define I2C_ADDR7               0x42u
 #define I2C_OADDR1              ((uint16_t)(I2C_ADDR7 << 1))
 #define SDA_BIT                 0x00000002u
 #define SCL_BIT                 0x00000001u

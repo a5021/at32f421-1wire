@@ -13,6 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 HEADER = ROOT / "src" / "manager.h"
+FAMILIES = ROOT / "src" / "ow_families.h"
 DEMO = ROOT / "tools" / "onewire_demo.py"
 REGMAP_JS = ROOT / "tools" / "bridge-viz" / "js" / "regmap.js"
 
@@ -50,6 +51,11 @@ def regmap_js_constants(path):
         for value, name in bits.findall(js_block(text, table)):
             constants[prefix + name] = int(value, 0)
 
+    for name, value in re.findall(
+        r"([A-Z0-9_]+):\s*(0x[0-9A-Fa-f]+|[0-9]+)", js_block(text, "FAMILY")
+    ):
+        constants["OW_FAMILY_" + name] = int(value, 0)
+
     return constants
 
 
@@ -73,11 +79,15 @@ def main():
     spec.loader.exec_module(demo)
 
     expected = defines(HEADER)
+    expected.update(defines(FAMILIES))
     demo_constants = {
         name: getattr(demo, name)
         for name in dir(demo)
         if name.startswith(("REG_", "FLAG_"))
     }
+    demo_constants.update(
+        {"OW_FAMILY_%s" % name: value for value, name in demo.FAMILY.items()}
+    )
 
     all_errors = []
     total = 0

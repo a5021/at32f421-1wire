@@ -469,9 +469,9 @@ void i2c_slave_dispatch_pending(void)
         if (cmd == CMD_SYSTEM_RESET) {
             system_reset_pending = true;
             return;
-        } else if (cmd == 3u) {
+        } else if (cmd == CMD_CLEAR_COUNTERS) {
             health_clear();
-        } else if (cmd == 7u) {
+        } else if (cmd == CMD_CLEAR_STALL) {
             max_cycles = 0u;
             max_state = 0u;
             pub_phase_max[0] = 0u;

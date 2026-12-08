@@ -11,6 +11,15 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build and run host tests
         run: make test PYTHON=python3
+      - name: Compare the protocol manifest with the Linux consumer
+        run: |
+          git clone --depth 1 -b main \
+            https://github.com/a5021/at32f421-1wire-linux.git /tmp/linux || true
+          if [ -f /tmp/linux/protocol/at32f421_manifest.json ]; then
+            cmp protocol/at32f421_manifest.json /tmp/linux/protocol/at32f421_manifest.json
+          else
+            echo "linux manifest unavailable; skipping cross-check"
+          fi
       - name: Run tests under ASan and UBSan
         run: make test-asan PYTHON=python3
       - name: Report line coverage

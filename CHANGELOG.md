@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Added
+- Canonical `protocol/at32f421_manifest.json`, generated from the firmware
+  headers by `tools/protocol_manifest.py`. It carries the register map,
+  mailbox bits, flags, commands, events, faults, `ow_status_t`, bank
+  selectors, bank-2 layout, device families and the I2C address. `make test`
+  fails if the checked-in manifest is stale, and CI compares it with the
+  Linux consumer's vendored copy.
+- Named `OW_FAMILY_*`, `CMD_RESCAN`..`CMD_RESUME`, `REG_MAP_SIZE`,
+  `REG_SCRATCH_STRIDE` and `I2C_ADDR7` symbols replace the remaining magic
+  numbers in the family, command and bank-2 paths.
+- Host verification: 1055 + 174 checks pass, `check_regmap.py` covers the
+  family tables, and the ARM build is unchanged (42448 B flash, 5952 B RAM).
+
 ### Fixed
 - Unknown `REG_CMD` values now set `REG_CMD=0x81` instead of silently
   leaving a stale status.

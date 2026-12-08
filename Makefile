@@ -142,6 +142,7 @@ test: $(BUILD)/test_all $(BUILD)/test_ow_hal_hw
 	$(BUILD)/test_all
 	$(BUILD)/test_ow_hal_hw
 	$(PYTHON) tools/check_regmap.py
+	$(PYTHON) tools/protocol_manifest.py --check
 
 # Windows-only: fake-port tests for the bench harness (no serial hardware).
 test-bench:

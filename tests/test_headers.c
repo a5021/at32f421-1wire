@@ -9,6 +9,8 @@
 #include "ow_hal.h"
 #include "onewire.h"
 #include "onewire.h"
+#include "ow_families.h"
+#include "ow_families.h"
 #include "ds18b20.h"
 #include "ds18b20.h"
 #include "ds2431.h"
@@ -32,6 +34,9 @@ void test_headers_run(void)
     TF_CHECK(sizeof(ds18b20_t) >= 16u);
     TF_CHECK(sizeof(ds2431_t) >= 16u);
     TF_CHECK_EQ(0x08, BRIDGE_MAP_VERSION);
+    TF_CHECK_EQ(0x28, OW_FAMILY_DS18B20);
+    TF_CHECK_EQ(0x2D, OW_FAMILY_DS2431);
+    TF_CHECK_EQ(0x3A, OW_FAMILY_DS2413);
 
     {
         i2c_select_latch_t latch = { 0u, false };
