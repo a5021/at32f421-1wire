@@ -169,7 +169,7 @@ Requires `arm-none-eabi-gcc` (newlib) and GNU make.
 
 ```sh
 make            # build/at32f421-1wire.elf + .hex + .bin
-make test       # host tests + register-map check (1039 + 174 checks)
+make test       # host tests, decoder + protocol checks (1061 + 174 + 76 checks)
 make test-asan  # host tests under ASan/UBSan (Linux/CI)
 make coverage   # gcov line coverage per file
 make DIAG_BUILD=1   # diagnostics: no I2C recovery, hardware WDT or manager watchdog

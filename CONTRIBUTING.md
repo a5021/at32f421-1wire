@@ -38,6 +38,12 @@ The web dashboard has its own unit tests:
 cd tools/bridge-viz && npm test
 ```
 
+### Windows and WSL
+
+Do not share `build/` between a MinGW build and a Linux/WSL build. `make`
+compares timestamps only, so it will happily run a Linux ELF on Windows and
+fail with `Error 193`. Run `make clean` when switching toolchains.
+
 ### Continuous integration
 
 `.github/workflows/ci.yml` runs the host tests, the sanitizer build, the
