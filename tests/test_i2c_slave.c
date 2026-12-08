@@ -801,6 +801,60 @@ static void test_frame_timeout_and_stats(void)
     TF_CHECK_EQ(4u, i2c_slave_reg_byte(REG_MAX_STATE));
 }
 
+/* Deterministic pseudo-random frame stream.  The slave must survive any
+ * interleaving of address, data, STOP and error flags, keep the speed latch
+ * in range, and still retire a clean STOP afterwards. */
+static uint32_t fuzz_next(uint32_t *state)
+{
+    uint32_t x = *state;
+
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    *state = x;
+    return x;
+}
+
+static void test_random_frames(void)
+{
+    static const uint32_t flags[] = {
+        0u, STS1_ADDRF, STS1_ADDRF | STS2_DIRF, STS1_RDBF, STS1_TDBE,
+        STS1_STOPF, STS1_STARTF, STS1_BUSERR, STS1_ARLOST, STS1_OUF,
+        STS1_ACKFAIL, STS1_RDBF | STS1_TDBE,
+    };
+    uint32_t state = 0x1BADB002u;
+    uint32_t bad_speed = 0u;
+
+    reset_all();
+    for (uint32_t i = 0u; i < 3000u; i++) {
+        uint32_t r = fuzz_next(&state);
+        uint32_t sts1 = flags[r % (sizeof(flags) / sizeof(flags[0]))];
+
+        i2c_hw_mock_set_cycles(1000u + (r % 5000u));
+        i2c_hw_mock_set_dt((uint8_t)(r >> 16));
+        i2c_hw_mock_set_status(sts1, ((r >> 8) & 1u) ? STS2_DIRF : 0u,
+                               (r >> 24) & 3u);
+        i2c_slave_poll();
+
+        if (g_regs[REG_SPEED] > 1u) {
+            bad_speed++;
+        }
+        /* Every address must answer without faulting. */
+        (void)i2c_slave_reg_byte((uint16_t)(r & 0xFFu));
+        (void)i2c_slave_reg_byte(0xFFu);
+    }
+    TF_CHECK_EQ(0u, bad_speed);
+
+    /* A clean STOP on a released bus always retires the frame. */
+    i2c_hw_mock_set_cycles(9000u);
+    i2c_hw_mock_set_status(STS1_ADDRF | STS2_DIRF, 0u, 0x00000003u);
+    i2c_slave_poll();
+    i2c_hw_mock_set_status(STS1_STOPF, 0u, 0x00000003u);
+    i2c_slave_poll();
+    TF_CHECK(!i2c_slave_busy());
+    TF_CHECK(g_regs[REG_SPEED] <= 1u);
+}
+
 void test_i2c_slave_run(void)
 {
     test_stop_address_order();
@@ -839,4 +893,5 @@ void test_i2c_slave_run(void)
     test_reset_cause();
     test_frame_timeout_and_stats();
     test_bank2_scratch();
+    test_random_frames();
 }

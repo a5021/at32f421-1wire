@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Tests
+- Deterministic random-frame test for `i2c_slave`: 3000 mixed address, data,
+  STOP and error polls must keep the speed latch in range, answer every
+  register address, and retire a clean STOP.  `make test` is now
+  1061 + 174 + 76 checks.
+
 ### Documentation
 - `REG_MAGIC_VALUE` names the `0x5A` sanity byte; the demo, bridge-viz and
   `check_regmap.py` now check it instead of carrying a literal.
