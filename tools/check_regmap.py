@@ -55,6 +55,12 @@ def regmap_js_constants(path):
     ):
         constants["OW_FAMILY_" + name] = int(value, 0)
 
+    magic = re.search(r"export const MAGIC_BYTE\s*=\s*(0x[0-9A-Fa-f]+|[0-9]+)",
+                      text)
+    if magic is None:
+        raise SystemExit("%s: MAGIC_BYTE not found" % REGMAP_JS)
+    constants["REG_MAGIC_VALUE"] = int(magic.group(1), 0)
+
     return constants
 
 
@@ -87,6 +93,7 @@ def main():
         {"OW_FAMILY_%s" % name: value for value, name in demo.FAMILY.items()}
     )
     demo_constants["I2C_ADDR7"] = demo.ADDR7
+    demo_constants["REG_MAGIC_VALUE"] = demo.MAGIC_BYTE
 
     all_errors = []
     total = 0

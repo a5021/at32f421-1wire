@@ -9,6 +9,7 @@ import time
 DLL_PATH = r"C:\Windows\System32\CH341DLLA64.DLL"
 ADDR7 = 0x42
 ADDRW = ADDR7 << 1
+MAGIC_BYTE = 0x5A
 
 REG_MAGIC = 0x00
 REG_VERSION = 0x01
@@ -125,8 +126,9 @@ def status_text(v):
 
 def print_map(buf, raw=False, show_eeprom=False, show_scratch=False):
     magic = buf[REG_MAGIC]
-    if magic != 0x5A:
-        print("No bridge: magic=0x%02X (expected 0x5A)" % magic)
+    if magic != MAGIC_BYTE:
+        print("No bridge: magic=0x%02X (expected 0x%02X)" %
+              (magic, MAGIC_BYTE))
         print("first bytes:", buf[:16].hex(" "))
         return False
 
@@ -194,7 +196,7 @@ def wait_snapshot(bridge, timeout=3.0):
     deadline = time.time() + timeout
     while time.time() < deadline:
         m = bridge.read_map_stable()
-        if m[REG_MAGIC] == 0x5A and (m[REG_FLAGS] & FLAG_SNAPSHOT):
+        if m[REG_MAGIC] == MAGIC_BYTE and (m[REG_FLAGS] & FLAG_SNAPSHOT):
             return m
         time.sleep(0.1)
     return bridge.read_map_stable()

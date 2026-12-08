@@ -409,10 +409,10 @@ void manager_init(void)
     memset((void *)g_regs, 0, sizeof(g_regs));
     crc_table_init();
     crc_skip_table_init();
-    g_regs[REG_MAGIC] = 0x5Au;
+    g_regs[REG_MAGIC] = REG_MAGIC_VALUE;
     g_regs[REG_VERSION] = BRIDGE_MAP_VERSION;
     memset(map_a, 0, sizeof(map_a));
-    map_a[REG_MAGIC] = 0x5Au;
+    map_a[REG_MAGIC] = REG_MAGIC_VALUE;
     map_a[REG_VERSION] = BRIDGE_MAP_VERSION;
     ds18b20_init(&sensor, true);
     ds2431_init(&eeprom);
@@ -561,7 +561,7 @@ static void publish_fill(uint8_t *dst)
     }
 
     cycle_next = (uint16_t)(cycle + 1u);
-    dst[REG_MAGIC] = 0x5Au;
+    dst[REG_MAGIC] = REG_MAGIC_VALUE;
     dst[REG_VERSION] = BRIDGE_MAP_VERSION;
     dst[REG_FLAGS] = flags;
     dst[REG_DEVICES] = (uint8_t)((device_count > DEV_MAX) ? DEV_MAX : device_count);

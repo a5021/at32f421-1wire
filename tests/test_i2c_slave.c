@@ -771,7 +771,7 @@ static void test_bank2_scratch(void)
     start_write();
     write_register(REG_BANK, REG_BANK_MAP);
     stop_frame();
-    TF_CHECK_EQ(0x5Au, i2c_slave_reg_byte(REG_MAGIC));
+    TF_CHECK_EQ(REG_MAGIC_VALUE, i2c_slave_reg_byte(REG_MAGIC));
 }
 
 static void test_frame_timeout_and_stats(void)

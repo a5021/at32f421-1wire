@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Documentation
+- `REG_MAGIC_VALUE` names the `0x5A` sanity byte; the demo, bridge-viz and
+  `check_regmap.py` now check it instead of carrying a literal.
 - Updated `CONTRIBUTING.md`, `docs/register-map.md`, the demo and bridge-viz
   comments to point at `protocol/at32f421_regs.h` instead of the old
   `src/manager.h`/`ow_crc.c` layout.
