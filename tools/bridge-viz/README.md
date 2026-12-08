@@ -26,10 +26,9 @@ python -m http.server 8765
 ```
 
 Open <http://127.0.0.1:8765/>, click **Connect** and pick the tester's USB
-CDC port. The bridge RTC and journal keep local wall-clock time (UTC+3)
-stored as Unix seconds, so the page answers the boot `TIME?` request with the
-host clock plus that offset, then sends `viz 4`. Use **Demo** to render
-synthetic samples without hardware.
+CDC port. The bridge RTC and journal store UTC Unixtime; the page answers the
+boot `TIME?` request with the host clock, then sends `viz 4`. Use **Demo** to
+render synthetic samples without hardware.
 
 ## Controls
 
@@ -38,7 +37,7 @@ synthetic samples without hardware.
 | Connect | open the tester's USB serial port and start streaming |
 | Demo | synthetic samples generated in the page (no port needed) |
 | Hz | 1..10 sample rate; changing it restarts the stream |
-| RTC sync | `rtcset <unix>`: write the current local wall-clock time (UTC+3) to the bridge |
+| RTC sync | `rtcset <unix>`: write the current UTC Unix time to the bridge |
 | Rescan | `cmd 1`: queue a 1-Wire ROM search |
 | Pause | `cmd 4`/`cmd 5`: pause or resume the manager (label follows state) |
 | Sensor row | `select <n>`: publish that DS18B20 scratchpad in `REG_SCRATCH` |
@@ -108,6 +107,6 @@ covered byte or record is detected.
   shows up without a board.
 - The bridge timestamps in the journal come from its own RTC; use **RTC
   sync** after a cold start so event times are meaningful.
-- The bridge stores local wall-clock time (UTC+3) as Unix seconds; the page
-  writes it pre-shifted and renders the stored value as-is, so RTC and
-  journal figures match the bridge's own journal.
+- The bridge stores UTC Unix seconds; the page writes UTC and renders the
+  stored value in the browser's local time zone, so RTC and journal figures
+  match the bridge's own journal.

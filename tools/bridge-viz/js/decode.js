@@ -334,12 +334,10 @@ export function decodeLog(input) {
   return out;
 }
 
-/* The bridge RTC and journal store local wall-clock time (UTC+3) as Unix
- * seconds, so the stored value is rendered as-is and written pre-shifted. */
-export const BRIDGE_TZ_OFFSET_S = 3 * 3600;
-
+/* The bridge RTC and journal store UTC Unix seconds.  The wire format stays
+ * UTC; only the rendering uses the browser's local time zone. */
 export function bridgeNow(ms = Date.now()) {
-  return Math.floor(ms / 1000) + BRIDGE_TZ_OFFSET_S;
+  return Math.floor(ms / 1000);
 }
 
 export function formatTime(seconds) {
@@ -347,6 +345,8 @@ export function formatTime(seconds) {
     return null;
   }
   const d = new Date(seconds * 1000);
+  const pad = (n) => String(n).padStart(2, '0');
 
-  return d.toISOString().replace('T', ' ').slice(0, 19) + ' UTC+3';
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ` +
+         `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }

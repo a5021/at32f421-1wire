@@ -164,9 +164,13 @@ test('journal rejects a wrong magic', () => {
   assert.throws(() => decodeLog(new Uint8Array(64)));
 });
 
-test('formatTime renders stored bridge time as UTC+3', () => {
+test('formatTime renders stored UTC seconds in local time', () => {
   assert.equal(formatTime(0), null);
   assert.equal(formatTime(946684799), null);
-  assert.equal(formatTime(1600000000), '2020-09-13 12:26:40 UTC+3');
-  assert.equal(bridgeNow(0), 10800);
+  const d = new Date(1600000000 * 1000);
+  const pad = (n) => String(n).padStart(2, '0');
+  const local = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ` +
+                `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  assert.equal(formatTime(1600000000), local);
+  assert.equal(bridgeNow(0), 0);
 });
