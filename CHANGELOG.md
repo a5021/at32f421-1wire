@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Documentation
+- Updated `CONTRIBUTING.md`, `docs/register-map.md`, the demo and bridge-viz
+  comments to point at `protocol/at32f421_regs.h` instead of the old
+  `src/manager.h`/`ow_crc.c` layout.
+- `tools/check_regmap.py` now also checks the demo's I2C address.
+
 ### Protocol compatibility and change checklist
 - The shared header now exposes `at32_map_version_compatible()`; the policy is
   minimum-version (`REG_VERSION >= AT32_MAP_VERSION`, newer maps accepted,

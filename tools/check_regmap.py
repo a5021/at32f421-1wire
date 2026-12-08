@@ -86,6 +86,7 @@ def main():
     demo_constants.update(
         {"OW_FAMILY_%s" % name: value for value, name in demo.FAMILY.items()}
     )
+    demo_constants["I2C_ADDR7"] = demo.ADDR7
 
     all_errors = []
     total = 0

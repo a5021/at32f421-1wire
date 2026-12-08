@@ -1,6 +1,7 @@
 /*
- * Register-map constants mirrored from src/manager.h (BRIDGE_MAP_VERSION 0x08)
- * and src/event_log.h. Keep in sync when the map changes.
+ * Register-map constants mirrored from protocol/at32f421_regs.h
+ * (BRIDGE_MAP_VERSION 0x08) and src/event_log.h. Keep in sync when the map
+ * changes.
  */
 
 export const REG = {

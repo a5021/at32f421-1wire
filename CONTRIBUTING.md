@@ -16,18 +16,21 @@ Requires `arm-none-eabi-gcc` on `PATH`.
 
 ```sh
 make test              # build and run build/test_all, build/test_ow_hal_hw,
-                       # and tools/check_regmap.py
+                       # build/test_decode; check the register map, manifest
+                       # and generated vectors
 make test-asan         # same suite under ASan + UBSan (Linux/CI only)
 make coverage          # gcov line coverage per file
 ```
 
 Host tests run on the host GCC and cover the protocol layer (`onewire.c`,
-`ds18b20.c`, `ds2431.c`, `ow_crc.c`), the manager state machine
-(`src/manager.c`), the event journal (`src/event_log.c`), the RTC
+`ds18b20.c`, `ds2431.c`, `protocol/at32f421_decode.h`), the manager state
+machine (`src/manager.c`), the event journal (`src/event_log.c`), the RTC
 (`src/rtc.c`) and the I2C bridge logic (`app/i2c_slave.c`,
-`app/aux_regs.c`) through `tests/mock/`. They do **not** cover the register
-level HAL (`src/ow_hal.c` on target, `app/i2c_hw.c`, `src/clock.c`) or
-`app/main.c`; those need the hardware checks.
+`app/aux_regs.c`) through `tests/mock/`. The shared C vectors in
+`protocol/at32f421_vectors.h` are the same ones the Linux kernel host test
+runs. They do **not** cover the register level HAL (`src/ow_hal.c` on target,
+`app/i2c_hw.c`, `src/clock.c`) or `app/main.c`; those need the hardware
+checks.
 
 The web dashboard has its own unit tests:
 
@@ -52,10 +55,14 @@ make flash             # via pyOCD + CH341/WCH-Link
 
 ## Adding a register
 
-Register constants live in `src/manager.h` and are duplicated in
-`tools/onewire_demo.py`, `tools/bridge-viz/js/regmap.js` and documented in
-`docs/register-map.md`. Keep all of them in sync; `make test` runs
-`tools/check_regmap.py`, which compares both host copies against the header.
+Wire constants live in `protocol/at32f421_regs.h`; the firmware and Linux
+repositories share that file byte for byte.  After changing it, regenerate
+`protocol/at32f421_manifest.json` and `protocol/at32f421_vectors.h`, then copy
+the protocol files to the Linux repository.  The host copies in
+`tools/onewire_demo.py`, `tools/bridge-viz/js/regmap.js` and the RP2040 tester
+(`tools/rp2040-tester/src/regmap.h`) are checked by `make test` through
+`tools/check_regmap.py`.  See `protocol/README.md` for the version policy and
+the full change checklist.
 
 ## Running on hardware
 

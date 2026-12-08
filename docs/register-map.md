@@ -300,6 +300,8 @@ invalid scratchpad marker when out of range (T55).
 
 ## Source of truth
 
-Register constants live in `src/manager.h` and are mirrored in the RP2040
-tester (`tools/rp2040-tester/src/regmap.h`). Keep all copies in sync when the
-map changes.
+Wire constants live in `protocol/at32f421_regs.h` and are shared byte for byte
+with the Linux repository.  The RP2040 tester mirrors them in
+`tools/rp2040-tester/src/regmap.h`; `tools/check_regmap.py` compares the host
+copies.  See `protocol/README.md` for the version policy and the protocol
+change checklist.
