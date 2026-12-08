@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Protocol compatibility and change checklist
+- The shared header now exposes `at32_map_version_compatible()`; the policy is
+  minimum-version (`REG_VERSION >= AT32_MAP_VERSION`, newer maps accepted,
+  older rejected).
+- `protocol/README.md` is the single change checklist: version rules,
+  regeneration, firmware build/flash, Linux deploy, HIL, bench SHA recording
+  and the no-tag rule.  Both CI pipelines compare it with the Linux copy.
+- The firmware C vector test also covers the version gate (76 checks).
+
 ### Shared decode helpers
 - `protocol/at32f421_decode.h` now owns the pure wire semantics: CRC-16
   plain (bank 2), Dallas CRC-8, Maxim CRC-16 (DS2431/RTC), temperature
@@ -10,11 +19,11 @@
   it.
 - `protocol/at32f421_vectors.json` is the canonical vector set; the generated
   `protocol/at32f421_vectors.h` is compiled into the firmware and kernel
-  tests.  `make test` runs the 73-check C vector test and fails if the JSON
+  tests.  `make test` runs the 76-check C vector test and fails if the JSON
   and generated header have drifted.
 - `src/ow_crc.c`/`ow_crc.h` are removed; `ds18b20.c` uses
   `at32_scratch_decode()`, and `manager.c` uses `at32_crc16_plain()`.
-- Host verification: 1058 + 174 + 73 checks pass; ARM size after the move is
+- Host verification: 1058 + 174 + 76 checks pass; ARM size after the move is
   42676 B flash (+228 B), 5952 B RAM.  The rebuilt Linux module ran the bench
   HIL driver/fuse suites 20/20.
 

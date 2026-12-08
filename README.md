@@ -14,6 +14,8 @@ RP2040 conformance tester and a Web Serial dashboard for the bridge.
 - [`docs/STATUS.md`](docs/STATUS.md) - measured bench and acceptance state.
 - [`docs/i2c-protocol.md`](docs/i2c-protocol.md) - I2C transaction rules,
   commands and the raw 1-Wire mailbox.
+- [`protocol/README.md`](protocol/README.md) - shared version policy,
+  protocol-change checklist and bench-sync rules.
 
 ## Hardware
 
