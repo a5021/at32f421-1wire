@@ -1,6 +1,6 @@
 #include "ds2431.h"
 #include "ow_hal.h"
-#include "ow_crc.h"
+#include "at32f421_decode.h"
 
 #define DS2431_CMD_MATCH_ROM        0x55u
 #define DS2431_CMD_SKIP_ROM         0xCCu
@@ -56,7 +56,7 @@ static bool scratchpad_ok(const ds2431_t *d)
     for (uint8_t i = 0u; i < 11u; i++) {
         crc_in[i + 1u] = d->sp[i];
     }
-    expected = (uint16_t)(~ow_crc16(crc_in, 12u));
+    expected = (uint16_t)(~at32_crc16_maxim(crc_in, 12u));
     got = (uint16_t)((uint16_t)d->sp[11] | ((uint16_t)d->sp[12] << 8));
     return got == expected;
 }

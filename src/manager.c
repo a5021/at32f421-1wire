@@ -10,6 +10,7 @@
 
 #include "manager.h"
 #include "map_crc_skip.h"
+#include "at32f421_decode.h"
 #include "aux_regs.h"
 #include "event_log.h"
 #include "onewire.h"
@@ -366,24 +367,10 @@ bool __attribute__((weak)) manager_i2c_busy(void)
     return false;
 }
 
-static uint16_t scratch_crc16(const uint8_t *data, uint32_t len)
-{
-    uint16_t crc = 0xFFFFu;
-
-    for (uint32_t i = 0u; i < len; i++) {
-        crc ^= (uint16_t)((uint16_t)data[i] << 8);
-        for (int b = 0; b < 8; b++) {
-            crc = (crc & 0x8000u) ? (uint16_t)((crc << 1) ^ 0x1021u)
-                                  : (uint16_t)(crc << 1);
-        }
-    }
-    return crc;
-}
-
 static void scratch_cache_meta(void)
 {
-    scratchpad_crc = scratch_crc16((const uint8_t *)scratchpad_cache,
-                                   sizeof(scratchpad_cache));
+    scratchpad_crc = at32_crc16_plain((const uint8_t *)scratchpad_cache,
+                                      sizeof(scratchpad_cache));
     scratchpad_cycle = (uint16_t)cycle;
 }
 

@@ -35,7 +35,6 @@ LDFLAGS  := $(MCU) $(OPT) -T$(LDSCRIPT) \
             -Wl,-Map=$(BUILD)/$(TARGET).map
 
 SRCS := \
-	src/ow_crc.c \
 	src/ow_hal.c \
 	src/manager.c \
 	src/rtc.c \
@@ -82,7 +81,6 @@ HOST_SRCS := \
 	app/i2c_slave.c \
 	src/rtc.c \
 	src/event_log.c \
-	src/ow_crc.c \
 	src/onewire.c \
 	src/ds18b20.c \
 	src/ds2431.c \
@@ -93,6 +91,7 @@ HOST_SRCS := \
 HOST_CFLAGS := -std=c11 -O1 -g -Wall -Wextra -Wshadow -Wno-unused-parameter \
                -Isrc -Iapp -Iprotocol -Itests -Itests/mock -Itools/rp2040-tester/src
 HOST_HDRS := $(wildcard tests/*.h tests/mock/*.h)
+PROTOCOL_HDRS := $(wildcard protocol/*.h)
 # The sanitizer runtimes are part of GCC on Linux and in CI; the MinGW build
 # here has no libasan/libubsan, so these targets are Linux-only.
 HOST_SAN_FLAGS := -fsanitize=address,undefined -fno-omit-frame-pointer \
@@ -138,11 +137,13 @@ $(BUILD)/%.bin: $(BUILD)/%.elf
 size: $(BUILD)/$(TARGET).elf
 	$(SIZE) $<
 
-test: $(BUILD)/test_all $(BUILD)/test_ow_hal_hw
+test: $(BUILD)/test_all $(BUILD)/test_ow_hal_hw $(BUILD)/test_decode
 	$(BUILD)/test_all
 	$(BUILD)/test_ow_hal_hw
+	$(BUILD)/test_decode
 	$(PYTHON) tools/check_regmap.py
 	$(PYTHON) tools/protocol_manifest.py --check
+	$(PYTHON) tools/vectors_to_c.py --check
 
 # Windows-only: fake-port tests for the bench harness (no serial hardware).
 test-bench:
@@ -152,8 +153,12 @@ test-bench:
 fetch-docs:
 	$(PYTHON) tools/fetch_docs.py
 
-$(BUILD)/test_all: $(HOST_SRCS) $(HOST_HDRS) | $(BUILD)
+$(BUILD)/test_all: $(HOST_SRCS) $(HOST_HDRS) $(PROTOCOL_HDRS) | $(BUILD)
 	$(HOST_CC) $(HOST_CFLAGS) -Werror $(HOST_SRCS) -o $@
+
+$(BUILD)/test_decode: tests/test_decode.c protocol/at32f421_decode.h \
+                      protocol/at32f421_vectors.h protocol/at32f421_regs.h | $(BUILD)
+	$(HOST_CC) $(HOST_CFLAGS) -Werror tests/test_decode.c -o $@
 
 test-asan: | $(BUILD)
 	$(HOST_CC) $(HOST_CFLAGS) $(HOST_SAN_FLAGS) $(HOST_SRCS) -o $(BUILD)/test_asan

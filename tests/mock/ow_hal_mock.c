@@ -1,5 +1,5 @@
 #include "ow_hal_mock.h"
-#include "ow_crc.h"
+#include "at32f421_decode.h"
 
 #include <string.h>
 
@@ -94,7 +94,7 @@ static void queue_rx(const uint8_t *p, int n)
 
 static void sp18_refresh(mock_dev_t *d)
 {
-    d->sp18[8] = ow_crc8(d->sp18, 8u);
+    d->sp18[8] = at32_crc8_ds18b20(d->sp18, 8u);
     if (d->sp_crc_bad) {
         d->sp18[8] ^= 0xFFu;
     }
@@ -390,7 +390,7 @@ static void queue_sp31(mock_dev_t *d)
 
     c[0] = 0xAAu;
     memcpy(&c[1], f, 11u);
-    crc = (uint16_t)~ow_crc16(c, 12u);
+    crc = (uint16_t)~at32_crc16_maxim(c, 12u);
     if (d->sp_frame_crc_bad) {
         crc = (uint16_t)~crc;
     }

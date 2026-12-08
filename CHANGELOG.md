@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Shared decode helpers
+- `protocol/at32f421_decode.h` now owns the pure wire semantics: CRC-16
+  plain (bank 2), Dallas CRC-8, Maxim CRC-16 (DS2431/RTC), temperature
+  conversion, DS18B20 scratchpad decoding, bank-2 validation and DS18B20
+  channel order.  The firmware, the Linux driver and both C host tests use
+  it.
+- `protocol/at32f421_vectors.json` is the canonical vector set; the generated
+  `protocol/at32f421_vectors.h` is compiled into the firmware and kernel
+  tests.  `make test` runs the 73-check C vector test and fails if the JSON
+  and generated header have drifted.
+- `src/ow_crc.c`/`ow_crc.h` are removed; `ds18b20.c` uses
+  `at32_scratch_decode()`, and `manager.c` uses `at32_crc16_plain()`.
+- Host verification: 1058 + 174 + 73 checks pass; ARM size after the move is
+  42676 B flash (+228 B), 5952 B RAM.  The rebuilt Linux module ran the bench
+  HIL driver/fuse suites 20/20.
+
 ### Shared protocol header
 - `protocol/at32f421_regs.h` is now the single source for the wire protocol:
   register map, raw mailbox, flags, health, commands, events, faults,

@@ -1,7 +1,7 @@
 #include "test.h"
 #include "ow_hal_mock.h"
 #include "onewire.h"
-#include "ow_crc.h"
+#include "at32f421_decode.h"
 
 static void make_rom(uint8_t rom[8], uint8_t family, uint8_t a, uint8_t b,
                      uint8_t c, uint8_t d, uint8_t e)
@@ -13,7 +13,7 @@ static void make_rom(uint8_t rom[8], uint8_t family, uint8_t a, uint8_t b,
     rom[4] = d;
     rom[5] = e;
     rom[6] = (uint8_t)(a ^ b ^ c);
-    rom[7] = ow_crc8(rom, 7u);
+    rom[7] = at32_crc8_ds18b20(rom, 7u);
 }
 
 static int enumerate(uint8_t roms[][8], int max, ow_status_t *last,
@@ -172,7 +172,7 @@ void test_search_run(void)
                      (uint8_t)(lcg >> 8), (uint8_t)lcg,
                      (uint8_t)(lcg ^ 0x5Au));
             all[i][6] = (uint8_t)i;          /* force uniqueness */
-            all[i][7] = ow_crc8(all[i], 7u);
+            all[i][7] = at32_crc8_ds18b20(all[i], 7u);
             (void)mock_add((i & 1) ? MOCK_DS2431 : MOCK_DS18B20, all[i]);
         }
 

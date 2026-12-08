@@ -1,6 +1,6 @@
 #include "onewire.h"
 #include "ow_hal.h"
-#include "ow_crc.h"
+#include "at32f421_decode.h"
 
 #include <string.h>
 
@@ -290,7 +290,7 @@ ow_status_t ow_search_poll(ow_search_t *s)
         return OW_BUSY;
 
     case OS_COMPLETE:
-        if (ow_crc8(s->rom, 7u) != s->rom[7]) {
+        if (at32_crc8_ds18b20(s->rom, 7u) != s->rom[7]) {
             s->phase = OS_FINISHED;
             return OW_CRC_ERROR;
         }

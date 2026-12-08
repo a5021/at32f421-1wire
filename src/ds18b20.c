@@ -1,6 +1,6 @@
 #include "ds18b20.h"
 #include "ow_hal.h"
-#include "ow_crc.h"
+#include "at32f421_decode.h"
 
 #include <string.h>
 
@@ -365,10 +365,15 @@ static ow_status_t read_poll_raw(ds18b20_t *d)
         if (st != OW_OK) {
             return st;
         }
-        if (!ds18b20_crc_ok(d)) {
-            return OW_CRC_ERROR;
+        {
+            struct at32_scratch_info info;
+
+            at32_scratch_decode(d->sp, &info);
+            if (!info.crc_ok) {
+                return OW_CRC_ERROR;
+            }
+            d->raw = info.temp_raw;
         }
-        d->raw = (int16_t)(((uint16_t)d->sp[1] << 8) | d->sp[0]);
         return OW_OK;
     }
 
@@ -432,10 +437,13 @@ ow_status_t ds18b20_temp_poll(ds18b20_t *d, int16_t *raw)
 
 bool ds18b20_crc_ok(const ds18b20_t *d)
 {
+    struct at32_scratch_info info;
+
     if (d == 0) {
         return false;
     }
-    return ow_crc8(d->sp, 8u) == d->sp[8];
+    at32_scratch_decode(d->sp, &info);
+    return info.crc_ok;
 }
 
 float ds18b20_celsius(const ds18b20_t *d)

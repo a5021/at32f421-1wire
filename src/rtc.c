@@ -1,6 +1,6 @@
 #include <stdint.h>
 
-#include "ow_crc.h"
+#include "at32f421_decode.h"
 #include "rtc.h"
 #include "rtc_hw.h"
 
@@ -101,7 +101,7 @@ static uint16_t backup_crc(uint32_t epoch, uint32_t flags)
     bytes[5] = (uint8_t)(flags >> 8);
     bytes[6] = (uint8_t)(flags >> 16);
     bytes[7] = (uint8_t)(flags >> 24);
-    return ow_crc16(bytes, sizeof(bytes));
+    return at32_crc16_maxim(bytes, sizeof(bytes));
 }
 
 /* Retained for debugger inspection of the blocking ERTC update path. */

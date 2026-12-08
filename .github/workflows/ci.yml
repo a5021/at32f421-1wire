@@ -15,10 +15,15 @@ jobs:
         run: |
           git clone --depth 1 -b main \
             https://github.com/a5021/at32f421-1wire-linux.git /tmp/linux || true
-          if [ -f /tmp/linux/protocol/at32f421_manifest.json ] && \
-             [ -f /tmp/linux/protocol/at32f421_regs.h ]; then
-            cmp protocol/at32f421_manifest.json /tmp/linux/protocol/at32f421_manifest.json
-            cmp protocol/at32f421_regs.h /tmp/linux/protocol/at32f421_regs.h
+          files="at32f421_manifest.json at32f421_regs.h at32f421_decode.h at32f421_vectors.json at32f421_vectors.h"
+          ok=1
+          for f in $files; do
+            [ -f /tmp/linux/protocol/$f ] || ok=0
+          done
+          if [ $ok -eq 1 ]; then
+            for f in $files; do
+              cmp protocol/$f /tmp/linux/protocol/$f
+            done
           else
             echo "linux protocol files unavailable; skipping cross-check"
           fi
