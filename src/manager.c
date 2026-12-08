@@ -13,7 +13,6 @@
 #include "aux_regs.h"
 #include "event_log.h"
 #include "onewire.h"
-#include "ow_families.h"
 #include "ds18b20.h"
 #include "ds2431.h"
 #include "ow_hal.h"

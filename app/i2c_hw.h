@@ -4,8 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* 7-bit I2C slave address, mirrored by the Linux consumer as AT32_I2C_ADDR. */
-#define I2C_ADDR7               0x42u
+#include "at32f421_regs.h"
 
 typedef enum {
     I2C_RECOVERY_DEFERRED = 0,

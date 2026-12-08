@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Check the host-side register constants against the firmware register map.
+"""Check the host-side register constants against the shared protocol header.
 
 The demo (tools/onewire_demo.py) and the web dashboard
-(tools/bridge-viz/js/regmap.js) both duplicate constants from src/manager.h;
-this script fails when either copy drifts.
+(tools/bridge-viz/js/regmap.js) both duplicate constants from
+protocol/at32f421_regs.h; this script fails when either copy drifts.
 """
 
 import importlib.util
@@ -12,8 +12,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-HEADER = ROOT / "src" / "manager.h"
-FAMILIES = ROOT / "src" / "ow_families.h"
+PROTOCOL = ROOT / "protocol" / "at32f421_regs.h"
 DEMO = ROOT / "tools" / "onewire_demo.py"
 REGMAP_JS = ROOT / "tools" / "bridge-viz" / "js" / "regmap.js"
 
@@ -64,7 +63,7 @@ def check(label, constants, expected):
     names = sorted(constants)
     for name in names:
         if name not in expected:
-            errors.append("%s: %s missing from %s" % (label, name, HEADER))
+            errors.append("%s: %s missing from the protocol header" % (label, name))
         elif constants[name] != expected[name]:
             errors.append(
                 "%s: %s=%s, firmware=%s"
@@ -78,8 +77,7 @@ def main():
     demo = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(demo)
 
-    expected = defines(HEADER)
-    expected.update(defines(FAMILIES))
+    expected = defines(PROTOCOL)
     demo_constants = {
         name: getattr(demo, name)
         for name in dir(demo)

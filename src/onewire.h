@@ -4,21 +4,15 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include "ow_config.h"
+#include "at32f421_regs.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-typedef enum {
-    OW_OK = 0,
-    OW_BUSY,
-    OW_NO_PRESENCE,
-    OW_CRC_ERROR,
-    OW_PARAM,
-    OW_BUS_ERROR,
-    OW_END,
-    OW_TIMEOUT
-} ow_status_t;
+/* Status codes live in the shared protocol header so the firmware and the
+ * Linux raw-mailbox consumer use the same values. */
+typedef uint8_t ow_status_t;
 
 /*
  * Non-blocking 1-Wire protocol primitives.

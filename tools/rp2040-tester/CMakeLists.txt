@@ -37,6 +37,7 @@ add_executable(i2c_tester
 target_include_directories(i2c_tester PRIVATE
     src
     ${CMAKE_CURRENT_SOURCE_DIR}/../../src
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../protocol
 )
 
 if(NOT PICO_BOARD)

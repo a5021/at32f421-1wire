@@ -26,7 +26,7 @@ add_executable(${PROJECT_NAME}
     vendor/at32f421/startup_at32f421.s
 )
 
-target_include_directories(${PROJECT_NAME} PRIVATE src app vendor/at32f421)
+target_include_directories(${PROJECT_NAME} PRIVATE src app protocol vendor/at32f421)
 target_compile_definitions(${PROJECT_NAME} PRIVATE AT32F421F8P7)
 option(DIAG_BUILD "Disable I2C recovery, hardware WDT and manager watchdog for diagnostics" OFF)
 if(DIAG_BUILD)

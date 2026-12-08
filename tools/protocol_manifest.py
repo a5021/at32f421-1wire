@@ -18,8 +18,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / "src"
-APP = ROOT / "app"
+PROTOCOL = ROOT / "protocol" / "at32f421_regs.h"
 DEFAULT_OUT = ROOT / "protocol" / "at32f421_manifest.json"
 
 # Headers whose numeric defines belong to the wire contract.  REG_/MB_/FLAG_/
@@ -39,7 +38,6 @@ CONSTANT_PREFIXES = (
 CONSTANT_NAMES = ("BRIDGE_MAP_VERSION", "DEV_MAX", "I2C_ADDR7")
 
 DEFINE_RE = re.compile(r"^\s*#\s*define\s+([A-Za-z_]\w*)\s+(.+)$")
-ENUM_RE = re.compile(r"typedef\s+enum\s*\{(.*?)\}\s*ow_status_t\s*;", re.S)
 PATH_BEFORE_SEMICOLON_RE = re.compile(r"\breturn\b(.*?);", re.S)
 
 
@@ -90,33 +88,13 @@ def resolve_defines(defs):
     return value
 
 
-def parse_enum(text):
-    """Parse the ow_status_t enum, including implicit values."""
-    match = ENUM_RE.search(text)
-    if not match:
-        raise ValueError("ow_status_t enum not found")
-    out = {}
-    value = -1
-    for item in _strip_comments(match.group(1)).split(","):
-        item = item.strip()
-        if not item:
-            continue
-        if "=" in item:
-            name, literal = (part.strip() for part in item.split("=", 1))
-            value = int(literal, 0)
-        else:
-            name = item
-            value += 1
-        out[name] = value
-    return out
-
-
 def map_crc_skip(constants, header):
-    """Evaluate map_crc_skip() for all 256 bytes and return merged ranges."""
+    """Evaluate at32_map_crc_skip() for all 256 bytes and return merged ranges."""
     text = header.read_text(encoding="utf-8")
-    match = PATH_BEFORE_SEMICOLON_RE.search(text)
+    start = text.index("at32_map_crc_skip")
+    match = PATH_BEFORE_SEMICOLON_RE.search(text, start)
     if not match:
-        raise ValueError("map_crc_skip() body not found")
+        raise ValueError("at32_map_crc_skip() body not found")
     expr = match.group(1)
     expr = expr.replace("&&", " and ").replace("||", " or ")
     expr = re.sub(r"(?<![=!<>])!(?!=)", " not ", expr)
@@ -144,15 +122,7 @@ def map_crc_skip(constants, header):
 
 
 def build_manifest():
-    headers = [
-        SRC / "manager.h",
-        SRC / "onewire.h",
-        SRC / "ow_families.h",
-        APP / "i2c_hw.h",
-    ]
-    defs = {}
-    for header in headers:
-        defs.update(raw_defines(header))
+    defs = raw_defines(PROTOCOL)
 
     evaluate = resolve_defines(defs)
     constants = {}
@@ -160,12 +130,10 @@ def build_manifest():
         if name.startswith(CONSTANT_PREFIXES) or name in CONSTANT_NAMES:
             constants[name] = evaluate(name)
 
-    constants.update(parse_enum((SRC / "onewire.h").read_text(encoding="utf-8")))
-
     return {
         "schema": 1,
         "protocol_version": constants["BRIDGE_MAP_VERSION"],
-        "map_crc_skip": map_crc_skip(constants, SRC / "map_crc_skip.h"),
+        "map_crc_skip": map_crc_skip(constants, PROTOCOL),
         "constants": dict(sorted(constants.items())),
     }
 

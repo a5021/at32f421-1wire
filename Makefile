@@ -9,7 +9,7 @@ SIZE     := arm-none-eabi-size
 
 MCU      := -mcpu=cortex-m4 -mthumb -mfloat-abi=soft
 
-INCLUDES := -Isrc -Iapp -Ivendor/at32f421
+INCLUDES := -Isrc -Iapp -Iprotocol -Ivendor/at32f421
 DEFS     := -DAT32F421F8P7
 DIAG_BUILD ?= 0
 ifneq ($(DIAG_BUILD),0)
@@ -91,7 +91,7 @@ HOST_SRCS := \
 	tests/test_manager.c \
 	tests/test_raw.c
 HOST_CFLAGS := -std=c11 -O1 -g -Wall -Wextra -Wshadow -Wno-unused-parameter \
-               -Isrc -Iapp -Itests -Itests/mock -Itools/rp2040-tester/src
+               -Isrc -Iapp -Iprotocol -Itests -Itests/mock -Itools/rp2040-tester/src
 HOST_HDRS := $(wildcard tests/*.h tests/mock/*.h)
 # The sanitizer runtimes are part of GCC on Linux and in CI; the MinGW build
 # here has no libasan/libubsan, so these targets are Linux-only.
@@ -99,7 +99,7 @@ HOST_SAN_FLAGS := -fsanitize=address,undefined -fno-omit-frame-pointer \
                   -fno-sanitize-recover=all
 COV_DIR := build/cov
 COV_CFLAGS := -std=c11 -O0 -g --coverage -Wall -Wextra -Wshadow \
-              -Wno-unused-parameter -Isrc -Iapp -Itests -Itests/mock \
+              -Wno-unused-parameter -Isrc -Iapp -Iprotocol -Itests -Itests/mock \
               -Itools/rp2040-tester/src
 
 # Flashing / debugging through CMSIS-DAP (WCH-Link) with pyOCD + Artery DFP.

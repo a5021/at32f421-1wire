@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Shared protocol header
+- `protocol/at32f421_regs.h` is now the single source for the wire protocol:
+  register map, raw mailbox, flags, health, commands, events, faults,
+  `OW_*` statuses, banks, bank-2 layout, families, `I2C_ADDR7` and the pure
+  map helpers.  `src/manager.h` and `src/onewire.h` include it instead of
+  keeping their own definitions.
+- Linux vendors the same header byte for byte.  Both CI pipelines compare it
+  with `cmp`, and `check-manifest.py --firmware` checks the header and the
+  manifest together.
+- `src/ow_families.h` and the duplicated `map_crc_skip()` body are gone;
+  `src/map_crc_skip.h` is a thin wrapper over `at32_map_crc_skip()`.
+
 ### Added
 - Canonical `protocol/at32f421_manifest.json`, generated from the firmware
   headers by `tools/protocol_manifest.py`. It carries the register map,
