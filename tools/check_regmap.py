@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Check the host-side register constants against the shared protocol header.
 
-The demo (tools/onewire_demo.py) and the web dashboard
-(tools/bridge-viz/js/regmap.js) both duplicate constants from
-protocol/at32f421_regs.h; this script fails when either copy drifts.
+The demo (tools/onewire_demo.py), the web dashboard
+(tools/bridge-viz/js/regmap.js) and the RP2040 tester duplicate constants or
+values from protocol/at32f421_regs.h; this script fails when a copy drifts or
+when the tester compares a register byte against a literal magic value.
 """
 
 import importlib.util
@@ -15,6 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 PROTOCOL = ROOT / "protocol" / "at32f421_regs.h"
 DEMO = ROOT / "tools" / "onewire_demo.py"
 REGMAP_JS = ROOT / "tools" / "bridge-viz" / "js" / "regmap.js"
+TESTER_DIR = ROOT / "tools" / "rp2040-tester" / "src"
+MAGIC_COMPARE = re.compile(r"(==|!=)\s*0x5[aA]u?\b")
 
 
 def defines(path):
@@ -78,6 +81,17 @@ def check(label, constants, expected):
     return names, errors
 
 
+def check_tester_magic():
+    """The RP2040 tester must compare REG_MAGIC against REG_MAGIC_VALUE."""
+    errors = []
+    for path in sorted(TESTER_DIR.glob("*.c")):
+        for num, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if MAGIC_COMPARE.search(line):
+                errors.append("%s:%d compares against a literal magic byte"
+                              % (path.relative_to(ROOT), num))
+    return errors
+
+
 def main():
     spec = importlib.util.spec_from_file_location("onewire_demo", DEMO)
     demo = importlib.util.module_from_spec(spec)
@@ -104,6 +118,8 @@ def main():
         names, errors = check(label, constants, expected)
         total += len(names)
         all_errors.extend(errors)
+
+    all_errors.extend(check_tester_magic())
 
     if all_errors:
         print("\n".join(all_errors), file=sys.stderr)

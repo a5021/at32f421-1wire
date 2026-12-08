@@ -222,12 +222,12 @@ void suite_fault(void)
         if (!shifted) {
             t_fail("no shifted stream (first byte %02X)", v[0]);
         } else {
-            for (int attempt = 0; (attempt < 3) && (after != 0x5Au); attempt++) {
+            for (int attempt = 0; (attempt < 3) && (after != REG_MAGIC_VALUE); attempt++) {
                 if (bus_read_reg(REG_MAGIC, &after, 1u) != 1) {
                     after = 0u;
                 }
             }
-            if (after != 0x5Au) {
+            if (after != REG_MAGIC_VALUE) {
                 t_fail("next read not clean: %02X", after);
             } else if (!fuzz_alive()) {
                 t_fail("bridge not healthy after the skip");

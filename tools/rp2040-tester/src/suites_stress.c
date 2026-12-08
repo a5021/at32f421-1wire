@@ -249,7 +249,7 @@ static uint8_t distortion_class(const uint8_t *map, int off, uint8_t xb,
     if (all_ff) {
         return 1u;
     }
-    if ((map[REG_MAGIC] != 0x5Au) || (map[REG_VERSION] != BRIDGE_VERSION)) {
+    if ((map[REG_MAGIC] != REG_MAGIC_VALUE) || (map[REG_VERSION] != BRIDGE_VERSION)) {
         return 3u;
     }
     if (((map[REG_SEQ] & 1u) != 0u) || (map[REG_SEQ] == 0xFFu)) {
@@ -825,7 +825,7 @@ void suite_stress(void)
             }
         }
         if ((errors == 0u) && map_stable(map, 3000u) &&
-            (map[REG_MAGIC] == 0x5Au)) {
+            (map[REG_MAGIC] == REG_MAGIC_VALUE)) {
             t_pass("4096 reads");
         } else {
             t_fail("%u errors", errors);
@@ -871,7 +871,7 @@ void suite_stress(void)
         }
 
         if ((errors == 0u) && map_stable(alt, 3000u) &&
-            (alt[REG_MAGIC] == 0x5Au) && (alt[REG_DEVICES] == dev) &&
+            (alt[REG_MAGIC] == REG_MAGIC_VALUE) && (alt[REG_DEVICES] == dev) &&
             (alt[REG_DS18B20] == ds) &&
             (memcmp(&alt[REG_ROMS], rom0, 8u) == 0) &&
             (memcmp(&alt[REG_EEPROM], eep, 8u) == 0)) {

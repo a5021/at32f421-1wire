@@ -9,12 +9,14 @@
   1061 + 206 + 76 checks.
 
 ### Documentation
-- `REG_MAGIC_VALUE` names the `0x5A` sanity byte; the demo, bridge-viz and
-  `check_regmap.py` now check it instead of carrying a literal.
+- `REG_MAGIC_VALUE` names the `0x5A` sanity byte; the demo, bridge-viz,
+  RP2040 tester and `check_regmap.py` now use it instead of carrying a
+  literal.
 - Updated `CONTRIBUTING.md`, `docs/register-map.md`, the demo and bridge-viz
   comments to point at `protocol/at32f421_regs.h` instead of the old
   `src/manager.h`/`ow_crc.c` layout.
-- `tools/check_regmap.py` now also checks the demo's I2C address.
+- `tools/check_regmap.py` now also checks the demo's I2C address and rejects
+  a literal magic comparison in the RP2040 tester.
 
 ### Protocol compatibility and change checklist
 - The shared header now exposes `at32_map_version_compatible()`; the policy is

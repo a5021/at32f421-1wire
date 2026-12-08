@@ -123,7 +123,7 @@ bool map_validate(const uint8_t *map, char *why, size_t why_len)
 {
 #define REJECT(...) do { snprintf(why, why_len, __VA_ARGS__); return false; } while (0)
 
-    if (map[REG_MAGIC] != 0x5Au) {
+    if (map[REG_MAGIC] != REG_MAGIC_VALUE) {
         REJECT("magic 0x%02X", map[REG_MAGIC]);
     }
     if ((map[REG_FLAGS] & FLAG_SNAPSHOT) == 0u) {

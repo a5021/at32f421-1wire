@@ -24,7 +24,7 @@ void suite_map(void)
 
     t_start("T12", "magic + version");
     if (map_stable(map, 3000u) &&
-        (map[REG_MAGIC] == 0x5Au) && (map[REG_VERSION] == BRIDGE_VERSION)) {
+        (map[REG_MAGIC] == REG_MAGIC_VALUE) && (map[REG_VERSION] == BRIDGE_VERSION)) {
         t_pass("0x5A v1");
     } else {
         t_fail("bad header");
@@ -92,7 +92,7 @@ void suite_map(void)
                 sleep_ms(50u);
                 continue;
             }
-            rejected = (alt[REG_MAGIC] == 0x5Au) &&
+            rejected = (alt[REG_MAGIC] == REG_MAGIC_VALUE) &&
                        (alt[REG_DEVICES] == devices) &&
                        (memcmp(&alt[REG_ROMS], rom0, 8u) == 0) &&
                        (map[REG_DS18B20] == 0u || temp_at(alt, 0) == t0) &&
@@ -134,7 +134,7 @@ void suite_map(void)
         send_cmd(0x7Fu);
         sleep_ms(100u);
         if (map_stable(alt, 3000u) &&
-            (alt[REG_DEVICES] == dev) && (alt[REG_MAGIC] == 0x5Au)) {
+            (alt[REG_DEVICES] == dev) && (alt[REG_MAGIC] == REG_MAGIC_VALUE)) {
             t_pass("ignored");
         } else {
             t_fail("snapshot changed");
@@ -175,7 +175,7 @@ void suite_map(void)
         if (map_wait_not_busy(10000u)) {
             sleep_ms(400u);
             if (map_stable(alt, 3000u) && (alt[REG_DEVICES] == dev) &&
-                (alt[REG_MAGIC] == 0x5Au)) {
+                (alt[REG_MAGIC] == REG_MAGIC_VALUE)) {
                 t_pass("deferred, map intact");
             } else {
                 t_fail("map changed");
@@ -348,7 +348,7 @@ void suite_map(void)
         uint8_t hdr[16];
 
         if ((bus_read_reg(REG_MAGIC, hdr, 16u) == 16) &&
-            (hdr[REG_MAGIC] == 0x5Au)) {
+            (hdr[REG_MAGIC] == REG_MAGIC_VALUE)) {
             t_pass("ack during cycle");
         } else {
             t_fail("read failed");
@@ -536,7 +536,7 @@ void suite_map(void)
         } else if (!aborted) {
             t_fail("active frame was not aborted, count %u -> %u",
                    before[0], after[0]);
-        } else if (!alive || (magic != 0x5Au)) {
+        } else if (!alive || (magic != REG_MAGIC_VALUE)) {
             t_fail("next frame failed after PE cycle, magic 0x%02X", magic);
         } else if (elapsed > 100000u) {
             t_fail("abort waited for watchdog, %u us", (unsigned)elapsed);

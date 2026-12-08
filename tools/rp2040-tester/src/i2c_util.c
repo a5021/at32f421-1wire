@@ -423,7 +423,7 @@ bool map_wait_snapshot(uint8_t *map, uint32_t timeout_ms)
 
     do {
         if (map_stable(map, 1000u) &&
-            (map[REG_MAGIC] == 0x5Au) &&
+            (map[REG_MAGIC] == REG_MAGIC_VALUE) &&
             ((map[REG_FLAGS] & FLAG_SNAPSHOT) != 0u)) {
             return true;
         }

@@ -93,7 +93,7 @@ void suite_bus(void)
     uint8_t hdr[16];
 
     if ((bus_read_reg(REG_MAGIC, hdr, sizeof(hdr)) == (int)sizeof(hdr)) &&
-        (hdr[REG_MAGIC] == 0x5Au)) {
+        (hdr[REG_MAGIC] == REG_MAGIC_VALUE)) {
         t_pass("magic 0x5A version %u flags 0x%02X", hdr[REG_VERSION],
                hdr[REG_FLAGS]);
     } else {
