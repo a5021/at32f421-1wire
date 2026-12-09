@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-12-08
+Updated: 2026-12-09
 
 ## Current build (register map 0x08)
 
