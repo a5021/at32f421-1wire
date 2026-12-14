@@ -1,6 +1,7 @@
 #include "test.h"
 #include "aux_regs.h"
 #include "event_log.h"
+#include "fw_version.h"
 #include "i2c_hw.h"
 #include "i2c_hw_mock.h"
 #include "i2c_slave.h"
@@ -774,6 +775,43 @@ static void test_bank2_scratch(void)
     TF_CHECK_EQ(REG_MAGIC_VALUE, i2c_slave_reg_byte(REG_MAGIC));
 }
 
+static void test_bank3_info(void)
+{
+    reset_all();
+
+    start_write();
+    write_register(REG_BANK, REG_BANK_INFO);
+    stop_frame();
+    TF_CHECK_EQ(REG_INFO_MAGIC_VALUE, i2c_slave_reg_byte(REG_INFO_MAGIC));
+    TF_CHECK_EQ(REG_INFO_VERSION_VALUE, i2c_slave_reg_byte(REG_INFO_VERSION));
+    TF_CHECK_EQ(AT32_BRIDGE_ID_AT32F421,
+                i2c_slave_reg_byte(REG_INFO_BRIDGE_ID));
+    TF_CHECK_EQ(FW_VERSION_MAJOR, i2c_slave_reg_byte(REG_INFO_FW_MAJOR));
+    TF_CHECK_EQ(FW_VERSION_MINOR, i2c_slave_reg_byte(REG_INFO_FW_MINOR));
+    TF_CHECK_EQ(FW_VERSION_PATCH, i2c_slave_reg_byte(REG_INFO_FW_PATCH));
+    TF_CHECK_EQ(DEV_MAX, i2c_slave_reg_byte(REG_INFO_DEV_MAX));
+    TF_CHECK_EQ(REG_RAW_TX_MAX, i2c_slave_reg_byte(REG_INFO_RAW_TX_MAX));
+    TF_CHECK_EQ(REG_RAW_RX_MAX, i2c_slave_reg_byte(REG_INFO_RAW_RX_MAX));
+    TF_CHECK_EQ(BRIDGE_MAP_VERSION,
+                i2c_slave_reg_byte(REG_INFO_MAP_VERSION));
+    TF_CHECK((i2c_slave_reg_byte(REG_INFO_CAPS) & 0x01u) != 0u);
+
+    /* Bank 3 is read-only. */
+    start_write();
+    write_register(REG_INFO_MAGIC, 0x00u);
+    stop_frame();
+    TF_CHECK_EQ(REG_INFO_MAGIC_VALUE, i2c_slave_reg_byte(REG_INFO_MAGIC));
+
+    /* Bytes past the info page read as 0xFF. */
+    TF_CHECK_EQ(0xFFu, i2c_slave_reg_byte(REG_INFO_SIZE));
+
+    /* The main map is still reachable after switching back. */
+    start_write();
+    write_register(REG_BANK, REG_BANK_MAP);
+    stop_frame();
+    TF_CHECK_EQ(REG_MAGIC_VALUE, i2c_slave_reg_byte(REG_MAGIC));
+}
+
 static void test_frame_timeout_and_stats(void)
 {
     reset_all();
@@ -893,5 +931,6 @@ void test_i2c_slave_run(void)
     test_reset_cause();
     test_frame_timeout_and_stats();
     test_bank2_scratch();
+    test_bank3_info();
     test_random_frames();
 }

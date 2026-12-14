@@ -845,7 +845,7 @@ static void raw_finish(ow_status_t st, bool presence)
      * Back-to-back raw requests (for example a multi-block EEPROM read) are
      * then accepted here instead of waiting for the next full cycle.  A
      * pull-up-only request has no return data and keeps its exact duration. */
-    if ((raw_ctrl & MB_CTRL_PULLUP_ONLY) == 0u) {
+    if ((raw_ctrl & MB_CTRL_PULLUP_ONLY) == 0u && paused == 0u) {
         ow_delay_start(200000u);
     }
 }

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- protocol: add read-only bank-3 identity/capability page (`REG_INFO_*`,
+  `AT32_CAP_*`); main map stays v8 with unchanged CRC.
+- protocol: accept any map `>= AT32_MAP_VERSION_MIN` and expose AT32
+  constants in the generated manifest.
+- raw: skip the 200 ms service delay while the manager is paused, enabling a
+  host-driven `w1_bus_master`; advertise `AT32_CAP_W1_MASTER`.
+- tests: cover the bank-3 page and paused raw transactions.
+
+## Unreleased
+
 ### Tests
 - Deterministic random-frame test for `i2c_slave`: 3000 mixed address, data,
   STOP and error polls must keep the speed latch in range, answer every

@@ -26,7 +26,7 @@ are byte offsets within the `0x42` slave (7-bit address `0x42`, transmitted as
 | `0x40..0x47` | 8 | `REG_EEPROM` | Last DS2431 read block |
 | `0x48` | 1 | `REG_EEPROM_STATUS` | DS2431 status (`0x00` = OK, `0xFF` = invalid) |
 | `0x49..0x4A` | 2 | `REG_DIAG_GATE*` | STOPF refused during a live transmit: event count and last `tx_index` |
-| `0x4B` | 1 | `REG_BANK` | `0` = normal map, `1` = raw mailbox at `0x40..0x7F` (writable) |
+| `0x4B` | 1 | `REG_BANK` | `0` = normal map, `1` = raw mailbox at `0x40..0x7F`, `2` = scratchpad cache, `3` = identity/capability page (writable) |
 | `0x4C..0x4D` | 2 | `REG_DIAG_START/BUS` | STARTF/BUSERR observed while a software frame was open, once per frame |
 | `0x4E..0x4F` | 2 | `REG_DIAG_EARLY_NACK*` | ACKFAIL after byte 128 but before the last map byte: event count and last `tx_index` |
 | `0x50..0x52` | 3 | `REG_DIAG_ABORT/NACK_POS` | Hardware-abort count/position and last ACKFAIL after byte 16 but before byte 255 |
@@ -97,6 +97,28 @@ the bus carries a device of another family:
 |------|---------------------------|---------------------|-------------------|
 | unused | `0x8000` (invalid) | `0xFF` | all `0xFF` |
 
+## Identity and capabilities (bank 3)
+
+Writing `REG_BANK = 3` selects a read-only 18-byte page with its own
+magic, version and CRC (the main map and its CRC are unchanged):
+
+| Offset | Name | Meaning |
+|--------|------|---------|
+| `0x00` | `REG_INFO_MAGIC` | `0xB3` (`REG_INFO_MAGIC_VALUE`) |
+| `0x01` | `REG_INFO_VERSION` | `0x01` (`REG_INFO_VERSION_VALUE`) |
+| `0x02` | `REG_INFO_BRIDGE_ID` | `1` = AT32F421 (`AT32_BRIDGE_ID_AT32F421`) |
+| `0x04..0x06` | `REG_INFO_FW_*` | Firmware major/minor/patch (`app/fw_version.h`) |
+| `0x08..0x0B` | `REG_INFO_CAPS` | Capability bitmap, 32-bit little-endian (`AT32_CAP_*`) |
+| `0x0C` | `REG_INFO_DEV_MAX` | Device slots (`16`) |
+| `0x0D` | `REG_INFO_RAW_TX_MAX` | Raw mailbox TX limit (`20`) |
+| `0x0E` | `REG_INFO_RAW_RX_MAX` | Raw mailbox RX limit (`32`) |
+| `0x0F` | `REG_INFO_MAP_VERSION` | Main-map version (`0x08`) |
+| `0x10..0x11` | `REG_INFO_CRC` | CRC-16/CCITT-FALSE over bytes `0x00..0x0F`, LE |
+
+Older firmware clamps a bank value above 2 to bank 0, so offset 0 returns
+`0x5A` instead of `0xB3`; a consumer treats that as a legacy bridge without
+the info page and uses AT32F421 map-v8 defaults.
+
 ## Raw 1-Wire mailbox (bank 1)
 
 Writing `REG_BANK = 1` maps `0x40..0x7F` to a raw-transaction mailbox.  This
@@ -122,7 +144,8 @@ lengths (4..9 bytes) never reach them; only a full 20-byte generic transfer
 overwrites the window until the next cycle refreshes it.
 
 The raw state machine reuses the existing reset/write/read/search primitives
-and runs even while the manager is paused.  `START|SEARCH` performs a full ROM
+and runs even while the manager is paused; while paused it skips the 200 ms
+inter-cycle service delay so a host can drive a mainline `w1_bus_master`.  `START|SEARCH` performs a full ROM
 search and republishes the map.  `START|STRONG` enables the strong pull-up
 before the write (parasite-powered DS18B20s must latch Convert T while the bus
 is powered) and holds it for `REG_RAW_PULLUP` milliseconds after the transfer.

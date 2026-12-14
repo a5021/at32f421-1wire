@@ -102,6 +102,7 @@ registers, invalid-slot markers). Short summary:
 |---------|------|---------|
 | `0x00` | `REG_MAGIC` | `0x5A` sanity byte |
 | `0x01` | `REG_VERSION` | Register-map version `0x08` |
+| `0x00` (bank 3) | `REG_INFO_*` | Identity, firmware version and capability page |
 | `0x02` | `REG_FLAGS` | Search/busy/snapshot/error/parasite-power flags |
 | `0x03` | `REG_DEVICES` | Devices found by search, clamped to 16 |
 | `0x04` | `REG_DS18B20` | DS18B20 count (may exceed 16) |

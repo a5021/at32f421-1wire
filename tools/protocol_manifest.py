@@ -27,6 +27,7 @@ DEFAULT_OUT = ROOT / "protocol" / "at32f421_manifest.json"
 # I2C_ADDR7 are the few structural constants without a group prefix.
 CONSTANT_PREFIXES = (
     "REG_",
+    "AT32_",
     "MB_",
     "FLAG_",
     "HEALTH_",

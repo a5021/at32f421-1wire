@@ -1,6 +1,8 @@
 #include <stdint.h>
 
+#include "at32f421_decode.h"
 #include "aux_regs.h"
+#include "fw_version.h"
 #include "i2c_hw.h"
 #include "i2c_latch.h"
 #include "i2c_slave.h"
@@ -53,6 +55,7 @@ static uint32_t recovery_candidate_ms;
 
 static uint32_t reg_ptr;
 static uint8_t  g_bank;
+static uint8_t  info_page[REG_INFO_SIZE];
 static uint32_t rx_mode;
 static uint32_t tx_mode;
 static const uint8_t *tx_map;
@@ -119,6 +122,37 @@ static uint8_t sat_inc(uint8_t value)
     return (value == 0xFFu) ? value : (uint8_t)(value + 1u);
 }
 
+static void info_page_init(void)
+{
+    uint16_t crc;
+
+    for (uint32_t i = 0u; i < REG_INFO_SIZE; i++) {
+        info_page[i] = 0u;
+    }
+    info_page[REG_INFO_MAGIC] = REG_INFO_MAGIC_VALUE;
+    info_page[REG_INFO_VERSION] = REG_INFO_VERSION_VALUE;
+    info_page[REG_INFO_BRIDGE_ID] = AT32_BRIDGE_ID_AT32F421;
+    info_page[REG_INFO_FW_MAJOR] = FW_VERSION_MAJOR;
+    info_page[REG_INFO_FW_MINOR] = FW_VERSION_MINOR;
+    info_page[REG_INFO_FW_PATCH] = FW_VERSION_PATCH;
+    uint32_t caps = AT32_CAP_RAW_MAILBOX | AT32_CAP_STRONG_PULLUP |
+                    AT32_CAP_PARASITE | AT32_CAP_SCRATCHPAD_BANK |
+                    AT32_CAP_RTC | AT32_CAP_EEPROM_WRITE | AT32_CAP_PIO |
+                    AT32_CAP_SEARCH | AT32_CAP_TOUCH | AT32_CAP_400K |
+                    AT32_CAP_W1_MASTER | AT32_CAP_FAULT_INJECT;
+    info_page[REG_INFO_CAPS] = (uint8_t)(caps & 0xFFu);
+    info_page[REG_INFO_CAPS + 1u] = (uint8_t)((caps >> 8) & 0xFFu);
+    info_page[REG_INFO_CAPS + 2u] = (uint8_t)((caps >> 16) & 0xFFu);
+    info_page[REG_INFO_CAPS + 3u] = (uint8_t)((caps >> 24) & 0xFFu);
+    info_page[REG_INFO_DEV_MAX] = DEV_MAX;
+    info_page[REG_INFO_RAW_TX_MAX] = REG_RAW_TX_MAX;
+    info_page[REG_INFO_RAW_RX_MAX] = REG_RAW_RX_MAX;
+    info_page[REG_INFO_MAP_VERSION] = BRIDGE_MAP_VERSION;
+    crc = at32_crc16_plain(info_page, REG_INFO_CRC_OFFSET);
+    info_page[REG_INFO_CRC_L] = (uint8_t)(crc & 0xFFu);
+    info_page[REG_INFO_CRC_H] = (uint8_t)(crc >> 8);
+}
+
 /* Values that live outside the published snapshot: publish() rebuilds the
  * snapshot on every 1-Wire cycle, so they are injected when the byte is
  * handed to the master instead of being stored in the map. */
@@ -126,6 +160,9 @@ static uint8_t reg_byte(uint32_t addr)
 {
     uint8_t aux_value;
 
+    if (g_bank == REG_BANK_INFO) {
+        return (addr < REG_INFO_SIZE) ? info_page[addr] : 0xFFu;
+    }
     if (g_bank == REG_BANK_SCRATCH) {
         return manager_scratch_read((uint8_t)addr);
     }
@@ -502,6 +539,7 @@ static void i2c_abort_frame(void)
 
     reg_ptr = 0u;
     g_bank = 0u;
+    info_page_init();
     rx_mode = 0u;
     tx_mode = 0u;
     first_byte = 0u;
@@ -717,12 +755,13 @@ static void i2c_poll_frame(void)
             /* Snapshot bytes are read-only. Control bytes are latched or
              * staged here; the pointer still advances on block writes. */
             if (reg_ptr == REG_BANK) {
-                g_bank = (value <= REG_BANK_SCRATCH) ? value : REG_BANK_MAP;
+                g_bank = (value <= REG_BANK_INFO) ? value : REG_BANK_MAP;
             } else if ((g_bank == 1u) && (reg_ptr >= REG_RAW_BASE) &&
                        (reg_ptr < (REG_RAW_BASE + REG_RAW_MB_SIZE))) {
                 manager_raw_write((uint8_t)reg_ptr, value);
-            } else if (g_bank == REG_BANK_SCRATCH) {
-                /* Bank 2 is a read-only cache view. */
+            } else if ((g_bank == REG_BANK_SCRATCH) ||
+                       (g_bank == REG_BANK_INFO)) {
+                /* Banks 2 and 3 are read-only views. */
             } else if (!aux_regs_write((uint8_t)reg_ptr, value)) {
                 if (reg_ptr == REG_SPEED) {
                     if (value <= 1u) {
@@ -865,6 +904,7 @@ void i2c_slave_recover(uint32_t now_ms)
 
     reg_ptr = 0u;
     g_bank = 0u;
+    info_page_init();
     rx_mode = 0u;
     tx_mode = 0u;
     first_byte = 0u;
@@ -922,6 +962,7 @@ void i2c_slave_init(uint32_t reset_cause)
     g_health |= reset_cause & (HEALTH_WDT_RESET | HEALTH_SW_RESET);
     reg_ptr = 0u;
     g_bank = 0u;
+    info_page_init();
     rx_mode = 0u;
     tx_mode = 0u;
     first_byte = 0u;
