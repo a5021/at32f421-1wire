@@ -1038,6 +1038,11 @@ static void raw_poll(void)
                 raw_phase = RAW_RX_WAIT;
             }
         } else if ((raw_ctrl & MB_CTRL_STRONG) != 0u) {
+            if (!raw_strong_on) {
+                ow_hal_strong_pullup(true);
+                raw_strong_on = true;
+                raw_mb[REG_RAW_FLAGS - REG_RAW_BASE] |= MB_FLAG_STRONG;
+            }
             ow_delay_start((raw_pullup_ms != 0u)
                            ? ((uint32_t)raw_pullup_ms * 1000u) : 1u);
             raw_delay_started = true;

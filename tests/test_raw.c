@@ -255,6 +255,42 @@ static void test_raw_write_then_read(void)
     }
 }
 
+static void test_raw_no_reset_strong(void)
+{
+    int strong_on = 0;
+    int strong_off = 0;
+
+    mock_reset();
+    (void)mock_add(MOCK_DS18B20, ds18_rom);
+    manager_init();
+    mock_set_busy_ticks(0);
+    TF_CHECK(wait_clean_cycle());
+    TF_CHECK(pause_manager());
+
+    raw_write(REG_RAW_TX_LEN, 1u);
+    raw_write(REG_RAW_TX, 0x44u);
+    raw_write(REG_RAW_PULLUP_L, 5u);
+    raw_write(REG_RAW_PULLUP_H, 0u);
+    raw_write(REG_RAW_CTRL, MB_CTRL_START | MB_CTRL_NO_RESET | MB_CTRL_STRONG);
+    TF_CHECK(pump_raw_done());
+
+    TF_CHECK_EQ(OW_OK, manager_raw_read(REG_RAW_STATUS));
+    for (int i = 0; i < mock_event_count(); i++) {
+        const mock_event_t *ev = &mock_events()[i];
+
+        if (ev->kind == MOCK_EV_STRONG) {
+            if (ev->a != 0u) {
+                strong_on++;
+            } else {
+                strong_off++;
+            }
+        }
+    }
+    TF_CHECK(strong_on > 0);
+    TF_CHECK(strong_off > 0);
+    TF_CHECK_EQ(5000, mock_last_wait_us());
+}
+
 static void test_raw_paused_no_service_delay(void)
 {
     mock_reset();
@@ -291,4 +327,5 @@ void test_raw_run(void)
     test_raw_write_then_read();
     test_eeprom_write_command();
     test_raw_paused_no_service_delay();
+    test_raw_no_reset_strong();
 }
